@@ -8,6 +8,7 @@ from pathlib import Path
 MODES = ("paper", "demo", "live")
 # "kraken" levert alleen koersen voor paper trading waar Bybit niet bereikbaar is.
 REGIONS = {"eu": "bybiteu", "global": "bybit", "kraken": "kraken"}
+AI_PROVIDERS = ("claude", "openai")
 
 
 class ConfigError(ValueError):
@@ -32,6 +33,7 @@ class Config:
     quote: str
     coins: tuple
     budget: float
+    ai_provider: str
     model: str
     decision_interval_minutes: float
     stop_check_seconds: float
@@ -65,6 +67,8 @@ def parse_config(data):
         raise ConfigError(f"mode moet een van {MODES} zijn")
     if config.region not in REGIONS:
         raise ConfigError(f"region moet een van {tuple(REGIONS)} zijn")
+    if config.ai_provider not in AI_PROVIDERS:
+        raise ConfigError(f"ai_provider moet een van {AI_PROVIDERS} zijn")
     if config.region == "kraken" and config.mode != "paper":
         raise ConfigError("region kraken kan alleen met mode paper")
     if not config.coins or len(set(config.coins)) != len(config.coins):

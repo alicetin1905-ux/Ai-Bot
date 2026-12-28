@@ -27,6 +27,10 @@ def require_env(*names):
 
 
 def make_model(config):
+    if config.ai_provider == "claude":
+        from .claude_cli import ClaudeCli
+
+        return ClaudeCli(config.model)
     from langchain_openai import ChatOpenAI
 
     require_env("OPENAI_API_KEY")

@@ -5,6 +5,7 @@ import json
 from langchain.agents import create_agent
 from langchain_core.tools import tool
 
+from .claude_cli import ClaudeCli, carry_out
 from .trader import TradeRefused
 
 # Aangepast van HKUDS/AI-Trader, prompts/agent_prompt_crypto.py (MIT, zie NOTICE).
@@ -17,10 +18,12 @@ Goals:
 
 Rules:
 - Long-only spot. No leverage, no shorting. Allowed symbols: {symbols}.
-- Trade only by calling the tools; trades described in text are not executed.
 - Every round trip costs roughly 0.2% in fees. Doing nothing is a valid decision.
 - Limits are enforced in code. If a trade is refused, do not try to work around it.
-- Finish with a short explanation of your decision.
+"""
+TOOL_RULES = """
+Trade only by calling the tools; trades described in text are not executed.
+Finish with a short explanation of your decision, in Dutch.
 """
 
 
@@ -87,13 +90,16 @@ def build_tools(trader):
 def decide(trader, model):
     """Eén beslisronde. Geen automatische herhaling: die zou orders kunnen verdubbelen."""
     trader.start_cycle()
-    data = snapshot(trader)
+    message = "Current portfolio and market data:\n" + json.dumps(snapshot(trader))
+    system_prompt = SYSTEM_PROMPT.format(symbols=", ".join(trader.config.symbols))
+    if isinstance(model, ClaudeCli):
+        return carry_out(trader, model.ask(system_prompt, message, trader.config.symbols))
     agent = create_agent(
         model, tools=build_tools(trader),
-        system_prompt=SYSTEM_PROMPT.format(symbols=", ".join(trader.config.symbols)),
+        system_prompt=system_prompt + TOOL_RULES,
     )
     result = agent.invoke(
-        {"messages": [{"role": "user", "content": "Current portfolio and market data:\n" + json.dumps(data)}]},
+        {"messages": [{"role": "user", "content": message}]},
         {"recursion_limit": 25},
     )
     return result["messages"][-1].text

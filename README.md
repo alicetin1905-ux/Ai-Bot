@@ -7,13 +7,13 @@ Geen hefboom en geen short. Standaard draait de bot in **paper**: echte koersen,
 
 ## Starten
 
-Vereist: Python 3.10+ en een OpenAI-API-key (of een andere OpenAI-compatibele API).
+Vereist: Python 3.10+ en Claude Code met een Claude-abonnement, of een OpenAI-API-key. Zie [AI-model](#ai-model).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env             # vul OPENAI_API_KEY in
+cp .env.example .env             # vul zo nodig je gegevens in
 
 python -m bybit_bot check        # test de verbinding met Bybit
 python -m bybit_bot once         # één beslisronde
@@ -27,12 +27,27 @@ Draai de bot op een computer of server in een regio waar Bybit beschikbaar is.
 
 | Mode | Koersen | Orders | Nodig |
 |---|---|---|---|
-| `paper` | echt | gesimuleerd, 0,1% kosten | alleen de AI-key |
+| `paper` | echt | gesimuleerd, 0,1% kosten | alleen het AI-model |
 | `demo` | echt | naar Bybit Demo Trading, nepgeld | API-key gemaakt binnen Demo Trading |
 | `live` | echt | **echt geld** | gewone API-key en `LIVE_TRADING_BEVESTIGD=ja` in `.env` |
 
 Volg de volgorde paper, demo, live. Geef de API-key alleen rechten voor spot-handel, **nooit voor opnames**,
 en beperk hem tot je eigen IP-adres. Demo en live vereisen een Unified Trading Account.
+
+## AI-model
+
+| `ai_provider` | `model` | Nodig |
+|---|---|---|
+| `claude` (standaard) | `sonnet`, `opus` of `haiku` | Claude Code en een Claude-abonnement |
+| `openai` | bijvoorbeeld `gpt-4o` | `OPENAI_API_KEY` in `.env` |
+
+Voor `claude`: installeer [Claude Code](https://code.claude.com/docs/en/setup), start één keer `claude` en log in.
+Op een server zonder browser gebruik je het token van `claude setup-token` als `CLAUDE_CODE_OAUTH_TOKEN`.
+Claude krijgt geen tools en ziet je Bybit-keys niet; het doet voorstellen die de bot tegen de limieten houdt.
+
+De beslissingen tellen mee in de limieten van je abonnement. Is de limiet op, dan slaat de bot beslissingen over;
+de stop-loss werkt door. De [voorwaarden](https://code.claude.com/docs/en/legal-and-compliance) gaan uit van gewoon
+persoonlijk gebruik en noemen een automatische bot niet. Voor echt geld is een API-key de betere keuze.
 
 ## Regio en munt
 
@@ -63,7 +78,7 @@ Deze staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-m
 - De boekhouding staat in `state/`. Verwijder die niet zolang er posities open zijn: dan vergeet de bot ze.
   Een ander `budget` geldt pas bij een nieuwe boekhouding.
 - Handel niet zelf in munten die de bot heeft gekocht; dan klopt zijn boekhouding niet meer.
-- Elke beslisronde kost AI-tokens. Pas zo nodig `decision_interval_minutes` aan.
+- Elke beslisronde verbruikt AI-tegoed of abonnementslimiet. Pas zo nodig `decision_interval_minutes` aan.
 
 ## Dashboard
 
@@ -85,7 +100,8 @@ Zonder token publiceert de bot niets. Je API-keys worden nooit gepubliceerd.
 
 De workflow `.github/workflows/paper-bot.yml` draait ongeveer elk kwartier met nepgeld. Hij controleert dan de
 stop-loss en laat het AI-model ongeveer elk uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
-GitHub-servers blokkeert. Nodig: het secret `OPENAI_API_KEY` (Settings > Secrets and variables > Actions).
+GitHub-servers blokkeert. Nodig: het secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings > Secrets and variables > Actions)
+met het token uit `claude setup-token`.
 
 De workflow stopt vanzelf op de datum bij `STOP_NA`. Zet hem uit (Actions > Paper-bot > Disable workflow) voordat
 je de bot met dashboard op je eigen computer start, anders overschrijven ze elkaars status.

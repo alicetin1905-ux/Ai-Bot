@@ -24,15 +24,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Controleer einddatum en AI-key
+      - name: Controleer einddatum en Claude-token
         id: gate
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           if [ "$(date +%s)" -ge "$(date -d "$STOP_NA" +%s)" ]; then
             echo "::notice::Einddatum $STOP_NA bereikt; de bot draait niet meer op GitHub."
-          elif [ -z "$OPENAI_API_KEY" ]; then
-            echo "::warning::Voeg het secret OPENAI_API_KEY toe bij Settings > Secrets and variables > Actions."
+          elif [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::warning::Voeg het secret CLAUDE_CODE_OAUTH_TOKEN toe bij Settings > Secrets and variables > Actions."
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
@@ -45,7 +45,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - run: pip install -q -r requirements.txt
+      - run: |
+          pip install -q -r requirements.txt
+          npm install -g --silent @anthropic-ai/claude-code@2.1.358
         if: steps.gate.outputs.ready
       - uses: actions/cache/restore@v5
         if: steps.gate.outputs.ready
@@ -58,8 +60,7 @@ jobs:
         if: steps.gate.outputs.ready
         run: python -m bybit_bot tick --config config.github.json
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_API_BASE: ${{ vars.OPENAI_API_BASE || 'https://api.openai.com/v1' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DASHBOARD_GITHUB_TOKEN: ${{ github.token }}
           DASHBOARD_REPO: ${{ github.repository }}
       - uses: actions/cache/save@v5

@@ -4,7 +4,8 @@
   "quote": "USDC",
   "coins": ["BTC", "ETH", "SOL", "XRP"],
   "budget": 1000,
-  "model": "gpt-4o",
+  "ai_provider": "claude",
+  "model": "sonnet",
   "decision_interval_minutes": 60,
   "stop_check_seconds": 30,
   "risk": {
