@@ -1,6 +1,6 @@
 # AI-handelsbot voor Bybit: BTC, ETH, SOL, XRP
 
-Een AI-model bekijkt elk uur de markt en koopt of verkoopt BTC, ETH, SOL en XRP op Bybit **spot**.
+Een AI-model bekijkt elke 12 uur de markt en koopt of verkoopt BTC, ETH, SOL en XRP op Bybit **spot**.
 Geen hefboom en geen short. Standaard draait de bot in **paper**: echte koersen, nepgeld.
 
 > Handelen in crypto kan je je inleg kosten. Er is geen bewijs dat deze bot winst maakt.
@@ -38,7 +38,7 @@ en beperk hem tot je eigen IP-adres. Demo en live vereisen een Unified Trading A
 
 | `ai_provider` | `model` | Nodig |
 |---|---|---|
-| `claude` (standaard) | `sonnet`, `opus` of `haiku` | Claude Code en een Claude-abonnement |
+| `claude` (standaard) | `opus` (ingesteld), `sonnet` of `haiku` | Claude Code en een Claude-abonnement |
 | `openai` | bijvoorbeeld `gpt-4o` | `OPENAI_API_KEY` in `.env` |
 
 Voor `claude`: installeer [Claude Code](https://code.claude.com/docs/en/setup), start één keer `claude` en log in.
@@ -99,7 +99,7 @@ Zonder token publiceert de bot niets. Je API-keys worden nooit gepubliceerd.
 ## Tijdelijk op GitHub draaien (paper)
 
 De workflow `.github/workflows/paper-bot.yml` draait ongeveer elk kwartier met nepgeld. Hij controleert dan de
-stop-loss en laat het AI-model ongeveer elk uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
+stop-loss en laat het AI-model ongeveer elke 12 uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
 GitHub-servers blokkeert. Nodig: het secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings > Secrets and variables > Actions)
 met het token uit `claude setup-token`.
 

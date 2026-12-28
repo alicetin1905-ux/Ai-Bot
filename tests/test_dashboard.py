@@ -113,7 +113,7 @@ def test_tick_decides_only_when_due_and_survives_model_errors(tmp_path, monkeypa
     monkeypatch.setattr(cli, "ai_round", ai_round)
     assert cli.tick(trader, None) and cli.tick(trader, None)
     assert len(rounds) == 1
-    trader.ledger.data["decision"]["time"] -= 3400
+    trader.ledger.data["decision"]["time"] -= trader.config.decision_interval_minutes * 60 - 200
     monkeypatch.setattr(cli, "ai_round", lambda *_: 1 / 0)
     assert cli.tick(trader, None) is False
     assert (tmp_path / "s.json").exists()

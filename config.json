@@ -5,8 +5,8 @@
   "coins": ["BTC", "ETH", "SOL", "XRP"],
   "budget": 1000,
   "ai_provider": "claude",
-  "model": "sonnet",
-  "decision_interval_minutes": 60,
+  "model": "opus",
+  "decision_interval_minutes": 720,
   "stop_check_seconds": 30,
   "risk": {
     "max_order_pct": 10,
