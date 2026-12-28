@@ -18,6 +18,7 @@ from .ledger import Ledger
 from .trader import Trader
 
 log = logging.getLogger("bybit_bot")
+RETRY_DECISION_SECONDS = 900  # na een mislukte beslissing
 
 
 def require_env(*names):
@@ -77,20 +78,24 @@ def ai_round(trader, model):
     log.info("AI: %s", text)
 
 
-def tick(trader, model, publisher=None):
-    """Eén korte ronde voor een planner zoals GitHub Actions: stops altijd, AI alleen als het tijd is."""
-    trader.check_stops()
+def decision_due(trader):
     last = trader.ledger.data["decision"]
+    # 5 minuten speling, anders schuift de beslissing bij een planner steeds een ronde op.
+    return not last or time.time() - last["time"] >= trader.config.decision_interval_minutes * 60 - 300
+
+
+def tick(trader, model, publisher=None):
+    """Eén korte ronde: exits altijd, AI alleen als het tijd is. Zonder model alleen bewaken en publiceren."""
+    trader.check_stops()
     ok = True
-    # 5 minuten speling, anders schuift de beslissing steeds een ronde op.
-    if not last or time.time() - last["time"] >= trader.config.decision_interval_minutes * 60 - 300:
+    if model and decision_due(trader):
         try:
             ai_round(trader, model)
         except Exception:  # status moet ook na een modelfout gepubliceerd worden
             log.exception("Beslisronde mislukt")
             ok = False
     if publisher:
-        publisher.publish(trader, force=True, update_seconds=TICK_SECONDS)
+        publisher.publish(trader, force=True, update_seconds=TICK_SECONDS, ai_connected=model is not None)
         publisher.wait()
     trader.ledger.save()
     show_status(trader)
@@ -98,16 +103,16 @@ def tick(trader, model, publisher=None):
 
 
 def run(trader, model, publisher=None):
-    next_decision = 0.0
+    next_attempt = 0.0
     while True:
         try:
             trader.check_stops()
-            decision_due = time.monotonic() >= next_decision
-            if decision_due:
-                next_decision = time.monotonic() + trader.config.decision_interval_minutes * 60
+            decide_now = decision_due(trader) and time.monotonic() >= next_attempt
+            if decide_now:
+                next_attempt = time.monotonic() + RETRY_DECISION_SECONDS
                 ai_round(trader, model)
             if publisher:
-                publisher.publish(trader, force=decision_due)
+                publisher.publish(trader, force=decide_now)
         except Exception:  # netwerk- of modelfout mag de stop-loss-bewaking niet beëindigen
             log.exception("Ronde mislukt; de bot gaat door")
         time.sleep(trader.config.stop_check_seconds)
@@ -118,7 +123,10 @@ def main(argv=None):
     parser.add_argument("command", choices=("check", "once", "tick", "run", "status"))
     parser.add_argument("--config", default="config.json")
     parser.add_argument("--state-dir", default="state")
+    parser.add_argument("--zonder-ai", action="store_true", help="alleen bij tick: bewaken en publiceren")
     args = parser.parse_args(argv)
+    if args.zonder_ai and args.command != "tick":
+        parser.error("--zonder-ai werkt alleen met tick")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     load_dotenv(Path.cwd() / ".env")
@@ -126,7 +134,7 @@ def main(argv=None):
     try:
         config = load_config(args.config)
         trader = make_trader(config, args.state_dir)
-        model = make_model(config) if args.command in ("once", "tick", "run") else None
+        model = make_model(config) if args.command in ("once", "tick", "run") and not args.zonder_ai else None
         publisher = make_publisher(config)
         trader.exchange.connect()
         if args.command == "status":

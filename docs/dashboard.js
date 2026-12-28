@@ -97,7 +97,10 @@ function renderState() {
       notice = "De bot meldt zich niet meer. Waarschijnlijk draait hij niet; dan werken stop-loss en take-profit ook niet.";
     } else {
       dot = "good"; text = `Actief, bijgewerkt ${time(status.updated)}`;
-      if (status.pending_order) notice = "Er staat een order open die Bybit nog niet heeft bevestigd.";
+      if (status.ai_connected === false) {
+        dot = "warn"; text = `Wacht op AI, bijgewerkt ${time(status.updated)}`;
+        notice = "Het AI-model is nog niet gekoppeld. De bot opent daarom geen posities.";
+      } else if (status.pending_order) notice = "Er staat een order open die Bybit nog niet heeft bevestigd.";
       else if (status.buying_blocked) notice = `Nieuwe posities zijn geblokkeerd: ${status.buying_blocked}.`;
     }
   }

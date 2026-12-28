@@ -116,10 +116,10 @@ Zonder token publiceert de bot niets. Je API-keys worden nooit gepubliceerd.
 
 ## Tijdelijk op GitHub draaien (paper)
 
-De workflow `.github/workflows/paper-bot.yml` draait ongeveer elk kwartier met nepgeld. Hij controleert dan de
-stop-loss en laat het AI-model ongeveer elke 4 uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
-GitHub-servers blokkeert. Nodig: het secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings > Secrets and variables > Actions)
-met het token uit `claude setup-token`.
+De workflow `.github/workflows/paper-bot.yml` draait de bot met nepgeld, steeds bijna 6 uur achter elkaar; de
+planning van GitHub start daarna de volgende. Koersen komen van Kraken, omdat Bybit de regio van GitHub-servers
+blokkeert. Nodig: het secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings > Secrets and variables > Actions) met het token uit
+`claude setup-token`. Zonder token publiceert de bot alleen zijn status en opent hij geen posities.
 
 De workflow stopt vanzelf op de datum bij `STOP_NA`. Zet hem uit (Actions > Paper-bot > Disable workflow) voordat
 je de bot met dashboard op je eigen computer start, anders overschrijven ze elkaars status.

@@ -22,7 +22,7 @@ env:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - name: Controleer einddatum en Claude-token
         id: gate
@@ -31,10 +31,11 @@ jobs:
         run: |
           if [ "$(date +%s)" -ge "$(date -d "$STOP_NA" +%s)" ]; then
             echo "::notice::Einddatum $STOP_NA bereikt; de bot draait niet meer op GitHub."
-          elif [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
             echo "::warning::Voeg het secret CLAUDE_CODE_OAUTH_TOKEN toe bij Settings > Secrets and variables > Actions."
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v5
         if: steps.gate.outputs.ready
@@ -58,7 +59,17 @@ jobs:
       - name: Draai de bot
         id: bot
         if: steps.gate.outputs.ready
-        run: python -m bybit_bot tick --config config.github.json
+        # Met token draait de bot bijna 6 uur door (het maximum per job); de planning start de volgende.
+        # Zonder token volgt één korte ronde, zodat een nieuw token niet op een lopende job hoeft te wachten.
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            python -m bybit_bot tick --zonder-ai --config config.github.json
+            exit
+          fi
+          rest=$(( $(date -d "$STOP_NA" +%s) - $(date +%s) ))
+          duur=$(( rest < 20400 ? rest : 20400 ))
+          timeout --preserve-status --signal=INT --kill-after=60 "$duur" \
+            python -m bybit_bot run --config config.github.json
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DASHBOARD_GITHUB_TOKEN: ${{ github.token }}

@@ -20,7 +20,7 @@ PUBLISH_SECONDS = 120
 TICK_SECONDS = 1800  # ruim genoeg voor vertraagde GitHub-planning
 
 
-def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, now=None):
+def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, ai_connected=True, now=None):
     now = int(now or time.time())
     config, ledger, bids = trader.config, trader.ledger, trader.bids()
     equity = ledger.equity(bids)
@@ -32,6 +32,7 @@ def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, now=None)
     return {
         "updated": now,
         "update_seconds": update_seconds,
+        "ai_connected": ai_connected,
         "mode": config.mode,
         "region": config.region,
         "quote": config.quote,
@@ -67,14 +68,14 @@ class Publisher:
         self.headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
         self.next_publish, self.thread = 0.0, None
 
-    def publish(self, trader, force=False, update_seconds=PUBLISH_SECONDS):
+    def publish(self, trader, force=False, update_seconds=PUBLISH_SECONDS, ai_connected=True):
         """Verstuurt op de achtergrond, zodat GitHub de stop-loss-bewaking niet ophoudt."""
         if self.thread and self.thread.is_alive():
             return
         if not force and time.monotonic() < self.next_publish:
             return
         self.next_publish = time.monotonic() + PUBLISH_SECONDS
-        content = json.dumps(build_status(trader, self.show_amounts, update_seconds), allow_nan=False)
+        content = json.dumps(build_status(trader, self.show_amounts, update_seconds, ai_connected), allow_nan=False)
         self.thread = threading.Thread(target=self._send, args=(content,), daemon=True)
         self.thread.start()
 

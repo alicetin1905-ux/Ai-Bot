@@ -111,9 +111,44 @@ def test_tick_decides_only_when_due_and_survives_model_errors(tmp_path, monkeypa
         trader.ledger.set_decision("ok")
 
     monkeypatch.setattr(cli, "ai_round", ai_round)
-    assert cli.tick(trader, None) and cli.tick(trader, None)
+    assert cli.tick(trader, object()) and cli.tick(trader, object())
     assert len(rounds) == 1
     trader.ledger.data["decision"]["time"] -= trader.config.decision_interval_minutes * 60 - 200
     monkeypatch.setattr(cli, "ai_round", lambda *_: 1 / 0)
-    assert cli.tick(trader, None) is False
+    assert cli.tick(trader, object()) is False
     assert (tmp_path / "s.json").exists()
+
+
+def test_tick_without_model_only_publishes(tmp_path):
+    from bybit_bot import __main__ as cli
+    calls = []
+
+    class Recorder:
+        def publish(self, trader, **options):
+            calls.append(options)
+
+        def wait(self):
+            pass
+
+    trader = make(tmp_path)
+    assert cli.tick(trader, None, Recorder())
+    assert calls[0]["ai_connected"] is False and trader.ledger.data["decision"] is None
+
+
+def test_run_respects_last_decision_after_restart(tmp_path, monkeypatch):
+    from bybit_bot import __main__ as cli
+    trader, rounds = make(tmp_path), []
+    trader.ledger.set_decision("net besloten")
+    monkeypatch.setattr(cli, "ai_round", lambda *_: rounds.append(1))
+
+    def stop(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.time, "sleep", stop)
+    with pytest.raises(KeyboardInterrupt):
+        cli.run(trader, object())
+    assert not rounds
+    trader.ledger.data["decision"]["time"] = 0
+    with pytest.raises(KeyboardInterrupt):
+        cli.run(trader, object())
+    assert rounds == [1]
