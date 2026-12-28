@@ -1,6 +1,6 @@
 # AI-handelsbot voor Bybit: BTC, ETH, SOL, XRP
 
-Een AI-model bekijkt elke 12 uur de markt en handelt in BTC, ETH, SOL en XRP.
+Een AI-model bekijkt elke 4 uur de markt en handelt in BTC, ETH, SOL en XRP.
 Ingesteld: **paper** (echte koersen, nepgeld), 2.000 USDT, Bybit USDT-perpetuals met **10x hefboom**, alleen long.
 
 > Handelen in crypto kan je je inleg kosten. Er is geen bewijs dat deze bot winst maakt.
@@ -107,7 +107,7 @@ Zonder token publiceert de bot niets. Je API-keys worden nooit gepubliceerd.
 ## Tijdelijk op GitHub draaien (paper)
 
 De workflow `.github/workflows/paper-bot.yml` draait ongeveer elk kwartier met nepgeld. Hij controleert dan de
-stop-loss en laat het AI-model ongeveer elke 12 uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
+stop-loss en laat het AI-model ongeveer elke 4 uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
 GitHub-servers blokkeert. Nodig: het secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings > Secrets and variables > Actions)
 met het token uit `claude setup-token`.
 
