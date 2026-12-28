@@ -47,15 +47,16 @@ async function loadStatus() {
 }
 
 function connectPrices() {
-  const quote = status?.quote ?? "USDC";
-  const host = status?.region === "global" ? "stream.bybit.com" : "stream.bybit.eu";
+  const quote = status?.quote ?? "USDT";
+  const leveraged = (status?.leverage ?? 10) > 1, market = leveraged ? "linear" : "spot";
+  const host = status?.region === "global" || leveraged ? "stream.bybit.com" : "stream.bybit.eu";
   const coins = status?.coins.map((c) => c.coin) ?? ["BTC", "ETH", "SOL", "XRP"];
-  const key = [host, quote, ...coins].join();
+  const key = [host, market, quote, ...coins].join();
   if (key === socketKey) return;
   socketKey = key;
   socket?.close();
   for (const coin in prices) delete prices[coin];
-  const ws = socket = new WebSocket(`wss://${host}/v5/public/spot`);
+  const ws = socket = new WebSocket(`wss://${host}/v5/public/${market}`);
   let ping;
   ws.onopen = () => {
     ws.send(JSON.stringify({ op: "subscribe", args: coins.map((c) => `tickers.${c}${quote}`) }));
@@ -64,8 +65,11 @@ function connectPrices() {
   ws.onmessage = (event) => {
     if (ws !== socket) return;
     const { topic, data } = JSON.parse(event.data);
-    if (!topic?.startsWith("tickers.") || !(Number(data?.lastPrice) > 0)) return;
-    prices[topic.slice(8, -quote.length)] = { last: Number(data.lastPrice), change: Number(data.price24hPcnt) * 100 };
+    if (!topic?.startsWith("tickers.") || !data) return;
+    const coin = topic.slice(8, -quote.length), known = prices[coin];
+    // Perpetuals sturen alleen gewijzigde velden: vul aan met de vorige waarden.
+    const last = Number(data.lastPrice ?? known?.last), change = data.price24hPcnt === undefined ? known?.change : Number(data.price24hPcnt) * 100;
+    if (last > 0 && Number.isFinite(change)) prices[coin] = { last, change };
   };
   ws.onclose = () => {
     clearInterval(ping);
@@ -101,13 +105,14 @@ function renderState() {
   if ($("state").textContent !== text) $("state").textContent = text;
   $("notice").hidden = !notice;
   $("notice-text").textContent = notice;
-  $("mode").textContent = status ? { paper: "· paper (nepgeld)", demo: "· demo (nepgeld)", live: "· live (echt geld)" }[status.mode] + (status.region === "kraken" ? " · tijdelijk op GitHub, handelt op Kraken-koersen" : "") : "";
+  $("mode").textContent = status ? { paper: "· paper (nepgeld)", demo: "· demo (nepgeld)", live: "· live (echt geld)" }[status.mode] + (status.leverage > 1 ? ` · ${status.leverage}x perpetuals` : "") + (status.region === "kraken" ? " · handelt op Kraken-koersen" : "") : "";
   $("frequency").textContent = (status?.update_seconds ?? 120) > 600 ? "ongeveer elk kwartier" : "ongeveer elke 2 minuten";
 }
 
 function renderNumbers() {
   const coins = status?.coins ?? ["BTC", "ETH", "SOL", "XRP"].map((coin) => ({ coin }));
-  let equity = status?.cash;
+  const leverage = status?.leverage ?? 1;
+  let equity = status?.cash, invested = 0;
   $("coins").replaceChildren(...coins.map((c) => {
     const live = prices[c.coin], current = live?.last ?? c.bid;
     const card = element("div", undefined, "card");
@@ -120,6 +125,7 @@ function renderNumbers() {
     if (status) {
       const list = element("dl"), value = c.amount * current;
       equity += value;
+      invested += value;
       const add = (name, content, delta) => {
         const dd = element("dd", content, "num");
         if (delta !== undefined) setChange(dd, delta, content);
@@ -128,8 +134,10 @@ function renderNumbers() {
       if (c.amount > 0) {
         const result = (current / c.entry_price - 1) * 100;
         add("Positie", money(value));
+        if (leverage > 1) add("Marge", money(value / leverage));
         add("Aankoop", price(c.entry_price));
         add("Stop-loss", price(c.entry_price * (1 - status.stop_loss_pct / 100)));
+        if (c.liquidation_price) add("Liquidatie", price(c.liquidation_price));
         add("Resultaat", percent(result), result);
       } else add("Positie", "geen");
       card.append(list);
@@ -142,7 +150,8 @@ function renderNumbers() {
     setChange($(id), pct, status.unit === "%" ? percent(pct) : `${difference > 0 ? "+" : ""}${number(difference)} (${percent(pct)})`);
   };
   $("equity").textContent = money(equity);
-  $("cash").textContent = money(status.cash);
+  $("cash-label").textContent = leverage > 1 ? "Vrije marge" : "Cash";
+  $("cash").textContent = money(equity - invested / leverage);
   change("total", status.budget);
   change("today", status.day_start_equity);
 }

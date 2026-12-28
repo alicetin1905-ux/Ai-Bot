@@ -8,6 +8,7 @@ from pathlib import Path
 MODES = ("paper", "demo", "live")
 # "kraken" levert alleen koersen voor paper trading waar Bybit niet bereikbaar is.
 REGIONS = {"eu": "bybiteu", "global": "bybit", "kraken": "kraken"}
+MAINTENANCE_MARGIN = 0.005  # liquidatie als de marge tot dit deel van de positie is gezakt
 AI_PROVIDERS = ("claude", "openai")
 
 
@@ -31,6 +32,7 @@ class Config:
     mode: str
     region: str
     quote: str
+    leverage: float  # 1 = spot, hoger = USDT-perpetuals
     coins: tuple
     budget: float
     ai_provider: str
@@ -41,7 +43,9 @@ class Config:
 
     @property
     def symbols(self):
-        return [f"{coin}/{self.quote}" for coin in self.coins]
+        # Bybit noteert perpetuals als BTC/USDT:USDT; Kraken levert alleen spotkoersen.
+        suffix = f":{self.quote}" if self.leverage > 1 and self.region != "kraken" else ""
+        return [f"{coin}/{self.quote}{suffix}" for coin in self.coins]
 
 
 def _build(cls, data, where):
@@ -73,13 +77,24 @@ def parse_config(data):
         raise ConfigError("region kraken kan alleen met mode paper")
     if not config.coins or len(set(config.coins)) != len(config.coins):
         raise ConfigError("coins mag niet leeg zijn of dubbele munten bevatten")
-    for name in ("budget", "decision_interval_minutes", "stop_check_seconds"):
+    for name in ("budget", "leverage", "decision_interval_minutes", "stop_check_seconds"):
         _positive(name, getattr(config, name))
     for field in fields(Risk):
         value = getattr(risk, field.name)
         _positive(field.name, value)
-        if field.name.endswith("_pct") and value > 100:
-            raise ConfigError(f"{field.name} mag niet boven 100 liggen")
+        sized = field.name in ("max_order_pct", "max_position_pct", "max_total_exposure_pct")
+        limit = 100 * config.leverage if sized else 100
+        if field.name.endswith("_pct") and value > limit:
+            raise ConfigError(f"{field.name} mag niet boven {limit:g} liggen")
+    if config.leverage > 1:
+        if config.mode != "paper":
+            raise ConfigError("leverage boven 1 kan alleen met mode paper; echte hefboomorders zijn niet ingebouwd")
+        if config.region == "eu" or config.quote != "USDT":
+            raise ConfigError("leverage boven 1 vereist quote USDT en region global of kraken")
+        if risk.stop_loss_pct >= 100 / config.leverage - MAINTENANCE_MARGIN * 100:
+            raise ConfigError("stop_loss_pct ligt voorbij de liquidatieprijs; verlaag leverage of stop_loss_pct")
+    elif config.leverage != 1:
+        raise ConfigError("leverage moet 1 (spot) of hoger zijn")
     return config
 
 

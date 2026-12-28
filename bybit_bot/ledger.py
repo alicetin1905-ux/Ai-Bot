@@ -74,6 +74,14 @@ class Ledger:
         self.data["decision"] = {"time": int(time.time()), "text": text}
         self.save()
 
+    def charge_funding(self, now, cost_per_second):
+        """Boek financieringskosten sinds de vorige keer."""
+        last = self.data.get("funding_time")
+        if last is not None:
+            self.data["cash"] -= max(0, now - last) * cost_per_second
+        self.data["funding_time"] = now
+        self.save()
+
     def set_pending(self, pending):
         self.data["pending"] = pending
         self.save()

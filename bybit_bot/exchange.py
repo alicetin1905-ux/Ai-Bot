@@ -8,7 +8,8 @@ import ccxt
 from .config import REGIONS
 
 FINAL_STATUSES = {"Filled", "Cancelled", "PartiallyFilledCanceled", "Rejected", "Deactivated"}
-TAKER_FEE = 0.001  # aanname voor paper trading
+TAKER_FEE = 0.001  # aannames voor paper trading
+PERP_TAKER_FEE = 0.00055
 
 
 class OrderRejected(Exception):
@@ -28,7 +29,9 @@ class Fill:
 class BybitSpot:
     def __init__(self, config, api_key="", api_secret=""):
         self.symbols = config.symbols
-        options = {"defaultType": "spot", "fetchMarkets": {"types": ["spot"]}}
+        perpetual = config.leverage > 1 and config.region != "kraken"
+        options = {"defaultType": "swap" if perpetual else "spot",
+                   "fetchMarkets": {"types": ["linear" if perpetual else "spot"]}}
         params = {"enableRateLimit": True, "timeout": 15000, "options": options}
         if config.mode != "paper":
             params |= {"apiKey": api_key, "secret": api_secret}

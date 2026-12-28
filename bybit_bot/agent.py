@@ -10,17 +10,23 @@ from .trader import TradeRefused
 
 # Aangepast van HKUDS/AI-Trader, prompts/agent_prompt_crypto.py (MIT, zie NOTICE).
 SYSTEM_PROMPT = """
-You are a cryptocurrency trading assistant managing a small spot portfolio on Bybit.
+You are a cryptocurrency trading assistant managing a small portfolio on Bybit.
 
 Goals:
 - Grow the portfolio over the long term while limiting losses.
 - Consider trend, momentum and volatility for each coin, using the data provided.
 
 Rules:
-- Long-only spot. No leverage, no shorting. Allowed symbols: {symbols}.
-- Every round trip costs roughly 0.2% in fees. Doing nothing is a valid decision.
+- {market} Allowed symbols: {symbols}.
+- Doing nothing is a valid decision.
 - Limits are enforced in code. If a trade is refused, do not try to work around it.
 """
+SPOT = "Long-only spot. No leverage, no shorting. A round trip costs roughly 0.2% in fees."
+PERPETUAL = (
+    "Long-only USDT perpetuals at {leverage:g}x leverage, no shorting. All amounts and percentage limits refer to "
+    "the full position value (notional), not to margin. A round trip costs roughly 0.11% of the position value, plus "
+    "funding. A position is liquidated when the price falls to its liquidation_price."
+)
 TOOL_RULES = """
 Trade only by calling the tools; trades described in text are not executed.
 Finish with a short explanation of your decision, in Dutch.
@@ -49,7 +55,8 @@ def snapshot(trader):
     ledger, bids = trader.ledger, trader.bids()
     equity = ledger.equity(bids)
     return {
-        "cash": round(ledger.cash, 2),
+        **({"cash": round(ledger.cash, 2)} if trader.config.leverage == 1 else {
+            "leverage": trader.config.leverage, "position_value_total": round(equity - ledger.cash, 2)}),
         "equity": round(equity, 2),
         "buying_blocked": trader.buy_block(equity),
         "limits": vars(trader.risk),
@@ -59,6 +66,7 @@ def snapshot(trader):
                 "held": ledger.amount(symbol),
                 "held_value": round(ledger.amount(symbol) * bids[symbol], 2),
                 "entry_price": ledger.entry_price(symbol),
+                **({"liquidation_price": trader.liquidation_price(symbol)} if trader.config.leverage > 1 else {}),
                 **{tf: indicators(trader.exchange.candles(symbol, tf, 60)) for tf in ("1h", "1d")},
             }
             for symbol in trader.config.symbols
@@ -70,13 +78,13 @@ def build_tools(trader):
     def attempt(action, *args):
         try:
             fill = action(*args)
-            return f"Executed: {fill.base} coins for {fill.quote:.2f}. Cash left: {trader.ledger.cash:.2f}"
+            return f"Executed: {fill.base} coins for {fill.quote:.2f}."
         except TradeRefused as error:
             return f"Refused: {error}"
 
     @tool
     def buy_crypto(symbol: str, quote_amount: float, reason: str) -> str:
-        """Buy a coin at market price for quote_amount of cash, e.g. symbol "BTC/USDC"."""
+        """Buy a coin at market price for quote_amount (position value in quote currency)."""
         return attempt(trader.buy, symbol, quote_amount, reason)
 
     @tool
@@ -91,7 +99,8 @@ def decide(trader, model):
     """Eén beslisronde. Geen automatische herhaling: die zou orders kunnen verdubbelen."""
     trader.start_cycle()
     message = "Current portfolio and market data:\n" + json.dumps(snapshot(trader))
-    system_prompt = SYSTEM_PROMPT.format(symbols=", ".join(trader.config.symbols))
+    market = SPOT if trader.config.leverage == 1 else PERPETUAL.format(leverage=trader.config.leverage)
+    system_prompt = SYSTEM_PROMPT.format(market=market, symbols=", ".join(trader.config.symbols))
     if isinstance(model, ClaudeCli):
         return carry_out(trader, model.ask(system_prompt, message, trader.config.symbols))
     agent = create_agent(

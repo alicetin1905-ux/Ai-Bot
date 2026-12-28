@@ -14,7 +14,8 @@ from bybit_bot.exchange import BybitSpot, Fill, OrderRejected, OrderUncertain
 from bybit_bot.ledger import Ledger
 from bybit_bot.trader import Trader, TradeRefused
 
-RAW = json.loads((Path(__file__).parent.parent / "config.json").read_text())
+CONFIG = json.loads((Path(__file__).parent.parent / "config.json").read_text())
+RAW = {**CONFIG, "region": "eu", "quote": "USDC", "leverage": 1, "budget": 1000}  # spot
 BTC, ETH = "BTC/USDC", "ETH/USDC"
 
 
@@ -60,9 +61,9 @@ def make(tmp_path, **changes):
 # --- config ---
 
 def test_default_config_is_paper_with_the_four_coins():
-    config = parse_config(RAW)
-    assert config.mode == "paper"
-    assert config.symbols == ["BTC/USDC", "ETH/USDC", "SOL/USDC", "XRP/USDC"]
+    config = parse_config(CONFIG)
+    assert (config.mode, config.leverage, config.budget) == ("paper", 10, 2000)
+    assert config.symbols == [f"{c}/USDT:USDT" for c in ("BTC", "ETH", "SOL", "XRP")]
 
 
 @pytest.mark.parametrize("change", [

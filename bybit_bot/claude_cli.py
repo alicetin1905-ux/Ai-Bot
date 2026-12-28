@@ -20,7 +20,7 @@ HIDDEN_ENV = ("BYBIT_", "DASHBOARD_", "OPENAI_", "ANTHROPIC_API_KEY", "ANTHROPIC
 
 INSTRUCTIONS = """
 Return your decision as structured output:
-- trades: executed in order, may be empty. For "buy", value is the amount of cash to spend.
+- trades: executed in order, may be empty. For "buy", value is the position value to buy, in quote currency.
   For "sell", value is the percentage (0-100) of the current position to sell.
 - summary: a short explanation of your decision, in Dutch.
 """

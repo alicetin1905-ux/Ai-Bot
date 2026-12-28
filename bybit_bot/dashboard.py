@@ -35,6 +35,7 @@ def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, now=None)
         "mode": config.mode,
         "region": config.region,
         "quote": config.quote,
+        "leverage": config.leverage,
         "unit": config.quote if show_amounts else "%",
         "interval_minutes": config.decision_interval_minutes,
         "budget": data["budget"] * scale,
@@ -46,14 +47,14 @@ def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, now=None)
         "stop_loss_pct": config.risk.stop_loss_pct,
         "coins": [
             {"coin": s.split("/")[0], "bid": bids[s], "amount": ledger.amount(s) * scale,
-             "entry_price": ledger.entry_price(s)}
+             "entry_price": ledger.entry_price(s), "liquidation_price": trader.liquidation_price(s)}
             for s in config.symbols
         ],
         "history": [[t, round(value * scale, 4)] for t, value in data["history"]],
         "trades": [
             {"time": t["time"], "coin": t["symbol"].split("/")[0], "side": t["side"],
              "price": t["quote"] / t["amount"], "value": t["quote"] * scale,
-             "reason": t["reason"] if show_amounts or t["reason"] == "stop-loss" else ""}
+             "reason": t["reason"] if show_amounts or t["reason"] in ("stop-loss", "liquidatie") else ""}
             for t in data["trades"][-50:]
         ],
         "decision": decision and {**decision, "text": decision["text"] if show_amounts else ""},

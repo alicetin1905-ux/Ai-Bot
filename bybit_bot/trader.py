@@ -6,10 +6,13 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from .exchange import TAKER_FEE, Fill, OrderRejected, OrderUncertain
+from .config import MAINTENANCE_MARGIN
+from .exchange import PERP_TAKER_FEE, TAKER_FEE, Fill, OrderRejected, OrderUncertain
 
 log = logging.getLogger("bybit_bot")
 FORGET_UNKNOWN_ORDER_AFTER = 300  # seconden
+# Aanname voor paper trading: 0,01% van de positie per 8 uur. Werkelijke tarieven wisselen.
+FUNDING_PER_SECOND = 0.0001 / (8 * 3600)
 
 
 class TradeRefused(Exception):
@@ -21,12 +24,20 @@ class Trader:
         self.config, self.risk = config, config.risk
         self.exchange, self.ledger = exchange, ledger
         self.trades_left = 0
+        self.fee = PERP_TAKER_FEE if config.leverage > 1 else TAKER_FEE
 
     def start_cycle(self):
         self.trades_left = self.risk.max_trades_per_cycle
 
     def bids(self):
         return {s: self.exchange.quotes(s)[0] for s in self.config.symbols}
+
+    def liquidation_price(self, symbol):
+        """Prijs waarop een hefboompositie wordt geliquideerd, of None."""
+        entry = self.ledger.entry_price(symbol)
+        if self.config.leverage <= 1 or not entry:
+            return None
+        return entry * (1 - 1 / self.config.leverage + MAINTENANCE_MARGIN)
 
     def buy_block(self, equity):
         """Reden waarom nieuwe aankopen geblokkeerd zijn, of None."""
@@ -47,11 +58,13 @@ class Trader:
             raise TradeRefused(blocked)
 
         held = self.ledger.amount(symbol) * bids[symbol]
+        # Bij spot is de ruimte gelijk aan de cash. Met hefboom telt de positiewaarde, niet de marge.
+        exposure = equity - self.ledger.cash
         room = min(
             equity * self.risk.max_order_pct / 100,
             equity * self.risk.max_position_pct / 100 - held,
-            equity * self.risk.max_total_exposure_pct / 100 - (equity - self.ledger.cash),
-            self.ledger.cash * 0.995,  # marge voor kosten en slippage
+            equity * self.risk.max_total_exposure_pct / 100 - exposure,
+            (equity * self.config.leverage - exposure) * 0.995,  # marge voor kosten en slippage
         )
         if quote_amount > room:
             raise TradeRefused(f"maximaal {max(room, 0):.2f} {self.config.quote} toegestaan voor {symbol}")
@@ -91,8 +104,9 @@ class Trader:
 
         if self.config.mode == "paper":
             value = amount * price
-            fill = (Fill(amount * (1 - TAKER_FEE), value) if side == "buy"
-                    else Fill(amount, value * (1 - TAKER_FEE)))
+            fill = (Fill(amount, value * (1 + self.fee)) if side == "buy" and self.config.leverage > 1
+                    else Fill(amount * (1 - self.fee), value) if side == "buy"
+                    else Fill(amount, value * (1 - self.fee)))
         else:
             # Eerst vastleggen, dan versturen: na een crash is de order terug te vinden.
             link_id = f"aibot-{uuid.uuid4().hex[:24]}"
@@ -138,13 +152,31 @@ class Trader:
             log.info("Order %s alsnog verwerkt", pending["link_id"])
         return True
 
+    def _charge_funding(self):
+        notional = sum(p["cost"] for p in self.ledger.data["positions"].values())
+        self.ledger.charge_funding(time.time(), notional * FUNDING_PER_SECOND)
+
+    def _liquidate(self, symbol):
+        """Simuleer liquidatie: de volledige marge van deze positie is weg."""
+        amount = self.ledger.amount(symbol)
+        cost = amount * self.ledger.entry_price(symbol)
+        self.ledger.apply(symbol, "sell", Fill(amount, cost * (1 - 1 / self.config.leverage)), "liquidatie")
+        log.warning("LIQUIDATIE %s: marge van %.2f %s verloren", symbol,
+                    cost / self.config.leverage, self.config.quote)
+
     def check_stops(self):
         """Verkoop posities die door de stop-loss zakken. Werkt ook zonder AI-model."""
         if not self.resolve_pending():
             return
+        if self.config.leverage > 1:
+            self._charge_funding()
         for symbol in list(self.ledger.data["positions"]):
             try:
                 bid = self.exchange.quotes(symbol)[0]
+                liquidation = self.liquidation_price(symbol)
+                if liquidation and bid <= liquidation:
+                    self._liquidate(symbol)
+                    continue
                 if bid <= self.ledger.entry_price(symbol) * (1 - self.risk.stop_loss_pct / 100):
                     if self.exchange.round_amount(symbol, self.ledger.amount(symbol), bid):
                         self._sell(symbol, 100, "stop-loss")

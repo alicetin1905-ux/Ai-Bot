@@ -1,9 +1,10 @@
 {
   "mode": "paper",
-  "region": "eu",
-  "quote": "USDC",
+  "region": "global",
+  "quote": "USDT",
+  "leverage": 10,
   "coins": ["BTC", "ETH", "SOL", "XRP"],
-  "budget": 1000,
+  "budget": 2000,
   "ai_provider": "claude",
   "model": "opus",
   "decision_interval_minutes": 720,

@@ -51,13 +51,15 @@ def make_trader(config, state_dir):
 
 
 def ledger_path(config, state_dir):
-    return Path(state_dir) / f"{config.mode}-{config.region}-{config.quote}.json"
+    leverage = f"-{config.leverage:g}x" if config.leverage > 1 else ""
+    return Path(state_dir) / f"{config.mode}-{config.region}-{config.quote}{leverage}.json"
 
 
 def show_status(trader):
     ledger, bids = trader.ledger, trader.bids()
-    print(f"Modus {trader.config.mode} | waarde {ledger.equity(bids):.2f} | "
-          f"cash {ledger.cash:.2f} {trader.config.quote} | startbudget {ledger.data['budget']:.2f}")
+    equity, leverage = ledger.equity(bids), trader.config.leverage
+    print(f"Modus {trader.config.mode} {leverage:g}x | waarde {equity:.2f} | "
+          f"vrij {equity - (equity - ledger.cash) / leverage:.2f} {trader.config.quote} | startbudget {ledger.data['budget']:.2f}")
     for symbol, bid in bids.items():
         print(f"  {symbol:<10} prijs {bid:<12g} positie {ledger.amount(symbol):.8g}")
     if ledger.pending:

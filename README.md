@@ -1,7 +1,7 @@
 # AI-handelsbot voor Bybit: BTC, ETH, SOL, XRP
 
-Een AI-model bekijkt elke 12 uur de markt en koopt of verkoopt BTC, ETH, SOL en XRP op Bybit **spot**.
-Geen hefboom en geen short. Standaard draait de bot in **paper**: echte koersen, nepgeld.
+Een AI-model bekijkt elke 12 uur de markt en handelt in BTC, ETH, SOL en XRP.
+Ingesteld: **paper** (echte koersen, nepgeld), 2.000 USDT, Bybit USDT-perpetuals met **10x hefboom**, alleen long.
 
 > Handelen in crypto kan je je inleg kosten. Er is geen bewijs dat deze bot winst maakt.
 
@@ -49,15 +49,23 @@ De beslissingen tellen mee in de limieten van je abonnement. Is de limiet op, da
 de stop-loss werkt door. De [voorwaarden](https://code.claude.com/docs/en/legal-and-compliance) gaan uit van gewoon
 persoonlijk gebruik en noemen een automatische bot niet. Voor echt geld is een API-key de betere keuze.
 
-## Regio en munt
+## Regio, munt en hefboom
 
-- `region: "eu"` gebruikt bybit.eu, `"global"` gebruikt bybit.com. Een key werkt alleen bij de eigen omgeving.
-- `quote: "USDC"` is de standaard omdat Bybit EU de USDT-paren op 8 januari 2027 verwijdert.
-  Op bybit.com kan ook `"USDT"`.
+- `region`: `"global"` gebruikt bybit.com, `"eu"` gebruikt bybit.eu, `"kraken"` geeft Kraken-koersen (alleen paper).
+  Lukt de verbinding met bybit.com niet, gebruik dan voor paper `"kraken"`.
+- `leverage: 1` is spot. Hoger betekent USDT-perpetuals: `quote` moet `"USDT"` zijn en `region` `"global"` of `"kraken"`.
+- **Hefboom werkt alleen in paper.** Echte hefboomorders zijn niet ingebouwd; `demo` en `live` weigeren te starten.
+- Bybit beperkt zijn wereldwijde platform voor inwoners van de EER, waaronder Nederland. Voor echt geld is daar
+  Bybit EU bedoeld: `region: "eu"`, `quote: "USDC"`, `leverage: 1`.
+- De simulatie rekent 0,055% kosten per order, 0,01% financiering per 8 uur en liquidatie bij ongeveer 9,5% daling
+  (10x). Werkelijke tarieven en slippage wijken af. De koers wordt alleen op controlemomenten bekeken.
 
 ## Risicolimieten
 
-Deze staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-model kan ze niet omzeilen.
+Percentages gaan over de **positiewaarde**, niet over de marge. Hefboom verlaagt dus de benodigde marge, maar
+vergroot de positie niet vanzelf.
+
+De limieten staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-model kan ze niet omzeilen.
 
 | Instelling | Standaard | Betekenis |
 |---|---|---|
