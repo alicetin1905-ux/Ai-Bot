@@ -10,7 +10,7 @@
   "stop_check_seconds": 30,
   "risk": {
     "max_order_pct": 10,
-    "max_position_pct": 20,
+    "max_position_pct": 25,
     "max_total_exposure_pct": 60,
     "stop_loss_pct": 8,
     "max_daily_loss_pct": 5,

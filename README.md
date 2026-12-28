@@ -62,7 +62,7 @@ Deze staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-m
 | Instelling | Standaard | Betekenis |
 |---|---|---|
 | `max_order_pct` | 10 | grootste aankoop, % van de portefeuille |
-| `max_position_pct` | 20 | maximaal in één munt |
+| `max_position_pct` | 25 | maximaal in één munt; met 8% stop-loss is dat ongeveer 2% verlies van de portefeuille |
 | `max_total_exposure_pct` | 60 | maximaal in alle munten samen |
 | `stop_loss_pct` | 8 | verkoop bij dit verlies ten opzichte van de gemiddelde aankoopprijs |
 | `max_daily_loss_pct` | 5 | geen aankopen meer tot de volgende dag (UTC) |

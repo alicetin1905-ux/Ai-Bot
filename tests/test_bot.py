@@ -115,7 +115,7 @@ def test_position_and_total_exposure_limits(tmp_path):
         trader.buy(symbol, 99)
         trader.buy(symbol, 99)
         with pytest.raises(TradeRefused):
-            trader.buy(symbol, 50)  # 20% per munt
+            trader.buy(symbol, 60)  # 25% per munt
     with pytest.raises(TradeRefused):
         trader.buy("XRP/USDC", 50)  # 60% totaal
 
