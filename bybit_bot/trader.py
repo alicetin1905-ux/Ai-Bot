@@ -37,7 +37,12 @@ class Trader:
         entry = self.ledger.entry_price(symbol)
         if self.config.leverage <= 1 or not entry:
             return None
-        return entry * (1 - 1 / self.config.leverage + MAINTENANCE_MARGIN)
+        distance = 1 / self.config.leverage - MAINTENANCE_MARGIN
+        return entry * (1 + distance if self.ledger.amount(symbol) < 0 else 1 - distance)
+
+    def exposure(self, bids):
+        """Totale positiewaarde; long en short tellen allebei volledig mee."""
+        return sum(abs(self.ledger.amount(s)) * bids[s] for s in self.config.symbols)
 
     def buy_block(self, equity):
         """Reden waarom nieuwe aankopen geblokkeerd zijn, of None."""
@@ -50,16 +55,26 @@ class Trader:
         return None
 
     def buy(self, symbol, quote_amount, reason=""):
+        return self._open(symbol, "buy", quote_amount, reason)
+
+    def short(self, symbol, quote_amount, reason=""):
+        if self.config.leverage <= 1:
+            raise TradeRefused("short kan niet op spot")
+        return self._open(symbol, "short", quote_amount, reason)
+
+    def _open(self, symbol, side, quote_amount, reason):
         self._check(symbol, quote_amount)
+        if self.ledger.amount(symbol) * (1 if side == "buy" else -1) < 0:
+            raise TradeRefused(f"sluit eerst de bestaande positie in {symbol}")
         bids = self.bids()
         equity = self.ledger.equity(bids)
         blocked = self.buy_block(equity)
         if blocked:
             raise TradeRefused(blocked)
 
-        held = self.ledger.amount(symbol) * bids[symbol]
+        held = abs(self.ledger.amount(symbol)) * bids[symbol]
         # Bij spot is de ruimte gelijk aan de cash. Met hefboom telt de positiewaarde, niet de marge.
-        exposure = equity - self.ledger.cash
+        exposure = self.exposure(bids)
         room = min(
             equity * self.risk.max_order_pct / 100,
             equity * self.risk.max_position_pct / 100 - held,
@@ -69,23 +84,35 @@ class Trader:
         if quote_amount > room:
             raise TradeRefused(f"maximaal {max(room, 0):.2f} {self.config.quote} toegestaan voor {symbol}")
 
-        ask = self.exchange.quotes(symbol)[1]
-        amount = self.exchange.round_amount(symbol, quote_amount / ask, ask)
-        return self._execute(symbol, "buy", amount, ask, reason)
+        bid, ask = self.exchange.quotes(symbol)
+        price = ask if side == "buy" else bid
+        amount = self.exchange.round_amount(symbol, quote_amount / price, price)
+        return self._execute(symbol, side, amount, price, reason)
 
     def sell(self, symbol, percent, reason=""):
+        """Verklein een long."""
         self._check(symbol, percent)
+        if self.ledger.amount(symbol) <= 0:
+            raise TradeRefused(f"geen longpositie in {symbol}")
+        return self._close(symbol, percent, reason)
+
+    def cover(self, symbol, percent, reason=""):
+        """Verklein een short."""
+        self._check(symbol, percent)
+        if self.ledger.amount(symbol) >= 0:
+            raise TradeRefused(f"geen shortpositie in {symbol}")
+        return self._close(symbol, percent, reason)
+
+    def _close(self, symbol, percent, reason):
         if percent > 100:
             raise TradeRefused("percent mag niet boven 100 liggen")
-        return self._sell(symbol, percent, reason)
-
-    def _sell(self, symbol, percent, reason):
         held = self.ledger.amount(symbol)
-        if not held:
-            raise TradeRefused(f"geen positie in {symbol}")
-        bid = self.exchange.quotes(symbol)[0]
-        amount = self.exchange.round_amount(symbol, held * percent / 100, bid)
-        return self._execute(symbol, "sell", amount, bid, reason)
+        bid, ask = self.exchange.quotes(symbol)
+        side, price = ("sell", bid) if held > 0 else ("cover", ask)
+        amount = self.exchange.round_amount(symbol, abs(held) * percent / 100, price)
+        if amount and percent == 100 and self.config.leverage > 1:
+            amount = abs(held)  # geen restje dat een positie de andere kant op blokkeert
+        return self._execute(symbol, side, amount, price, reason)
 
     def _check(self, symbol, value):
         if symbol not in self.config.symbols:
@@ -104,9 +131,12 @@ class Trader:
 
         if self.config.mode == "paper":
             value = amount * price
-            fill = (Fill(amount, value * (1 + self.fee)) if side == "buy" and self.config.leverage > 1
-                    else Fill(amount * (1 - self.fee), value) if side == "buy"
-                    else Fill(amount, value * (1 - self.fee)))
+            if side in ("sell", "short"):
+                fill = Fill(amount, value * (1 - self.fee))
+            elif self.config.leverage > 1:
+                fill = Fill(amount, value * (1 + self.fee))
+            else:  # bij spot gaan de kosten van de ontvangen munten af
+                fill = Fill(amount * (1 - self.fee), value)
         else:
             # Eerst vastleggen, dan versturen: na een crash is de order terug te vinden.
             link_id = f"aibot-{uuid.uuid4().hex[:24]}"
@@ -153,32 +183,36 @@ class Trader:
         return True
 
     def _charge_funding(self):
-        notional = sum(p["cost"] for p in self.ledger.data["positions"].values())
+        # Longs betalen; dat shorts meestal ontvangen, telt voorzichtigheidshalve niet mee.
+        notional = sum(max(0, p["cost"]) for p in self.ledger.data["positions"].values())
         self.ledger.charge_funding(time.time(), notional * FUNDING_PER_SECOND)
 
     def _liquidate(self, symbol):
         """Simuleer liquidatie: de volledige marge van deze positie is weg."""
         amount = self.ledger.amount(symbol)
-        cost = amount * self.ledger.entry_price(symbol)
-        self.ledger.apply(symbol, "sell", Fill(amount, cost * (1 - 1 / self.config.leverage)), "liquidatie")
+        cost = abs(amount) * self.ledger.entry_price(symbol)
+        side, sign = ("sell", -1) if amount > 0 else ("cover", 1)
+        self.ledger.apply(symbol, side, Fill(abs(amount), cost * (1 + sign / self.config.leverage)), "liquidatie")
         log.warning("LIQUIDATIE %s: marge van %.2f %s verloren", symbol,
                     cost / self.config.leverage, self.config.quote)
 
     def check_stops(self):
-        """Verkoop posities die door de stop-loss zakken. Werkt ook zonder AI-model."""
+        """Sluit posities die de stop-loss raken. Werkt ook zonder AI-model."""
         if not self.resolve_pending():
             return
         if self.config.leverage > 1:
             self._charge_funding()
         for symbol in list(self.ledger.data["positions"]):
             try:
-                bid = self.exchange.quotes(symbol)[0]
+                held = self.ledger.amount(symbol)
+                direction = 1 if held > 0 else -1
+                price = self.exchange.quotes(symbol)[0 if held > 0 else 1]
                 liquidation = self.liquidation_price(symbol)
-                if liquidation and bid <= liquidation:
+                if liquidation and (liquidation - price) * direction >= 0:
                     self._liquidate(symbol)
                     continue
-                if bid <= self.ledger.entry_price(symbol) * (1 - self.risk.stop_loss_pct / 100):
-                    if self.exchange.round_amount(symbol, self.ledger.amount(symbol), bid):
-                        self._sell(symbol, 100, "stop-loss")
+                stop = self.ledger.entry_price(symbol) * (1 - direction * self.risk.stop_loss_pct / 100)
+                if (stop - price) * direction >= 0 and self.exchange.round_amount(symbol, abs(held), price):
+                    self._close(symbol, 100, "stop-loss")
             except Exception as error:  # één munt mag de andere stops niet blokkeren
                 log.error("Stop-loss voor %s mislukt: %s", symbol, error)

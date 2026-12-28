@@ -1,5 +1,8 @@
 """Eigen boekhouding van de bot, op schijf.
 
+Shorts hebben een negatieve hoeveelheid en een negatieve kostprijs. De waarde is
+steeds cash plus hoeveelheid maal koers, voor long en short gelijk.
+
 De bot kent alleen het toegewezen budget en wat hij zelf kocht. Munten die al op
 je account stonden tellen niet mee en worden nooit verkocht.
 """
@@ -91,16 +94,17 @@ class Ledger:
         if fill.base > 0:
             positions = self.data["positions"]
             position = positions.setdefault(symbol, {"amount": 0.0, "cost": 0.0})
-            if side == "buy":
-                self.data["cash"] -= fill.quote
-                position["amount"] += fill.base
-                position["cost"] += fill.quote
+            # Kopen en shorts sluiten kosten geld; verkopen en shorts openen leveren het op.
+            self.data["cash"] += fill.quote if side in ("sell", "short") else -fill.quote
+            if side in ("buy", "short"):
+                sign = 1 if side == "buy" else -1
+                position["amount"] += sign * fill.base
+                position["cost"] += sign * fill.quote
             else:
-                self.data["cash"] += fill.quote
-                share = min(1.0, fill.base / position["amount"]) if position["amount"] else 1.0
+                share = min(1.0, fill.base / abs(position["amount"])) if position["amount"] else 1.0
                 position["cost"] *= 1 - share
                 position["amount"] *= 1 - share
-            if position["amount"] <= 1e-12:
+            if abs(position["amount"]) <= 1e-12:
                 del positions[symbol]
             self.data["trades"].append(
                 {"time": int(time.time()), "symbol": symbol, "side": side,

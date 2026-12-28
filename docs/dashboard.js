@@ -98,7 +98,7 @@ function renderState() {
     } else {
       dot = "good"; text = `Actief, bijgewerkt ${time(status.updated)}`;
       if (status.pending_order) notice = "Er staat een order open die Bybit nog niet heeft bevestigd.";
-      else if (status.buying_blocked) notice = `Nieuwe aankopen zijn geblokkeerd: ${status.buying_blocked}.`;
+      else if (status.buying_blocked) notice = `Nieuwe posities zijn geblokkeerd: ${status.buying_blocked}.`;
     }
   }
   $("dot").className = `dot ${dot}`;
@@ -125,18 +125,20 @@ function renderNumbers() {
     if (status) {
       const list = element("dl"), value = c.amount * current;
       equity += value;
-      invested += value;
+      invested += Math.abs(value);
       const add = (name, content, delta) => {
         const dd = element("dd", content, "num");
         if (delta !== undefined) setChange(dd, delta, content);
         list.append(element("dt", name), dd);
       };
-      if (c.amount > 0) {
-        const result = (current / c.entry_price - 1) * 100;
-        add("Positie", money(value));
-        if (leverage > 1) add("Marge", money(value / leverage));
-        add("Aankoop", price(c.entry_price));
-        add("Stop-loss", price(c.entry_price * (1 - status.stop_loss_pct / 100)));
+      if (c.amount) {
+        const direction = c.amount > 0 ? 1 : -1;
+        const result = (current / c.entry_price - 1) * 100 * direction;
+        if (leverage > 1) add("Richting", direction > 0 ? "Long" : "Short");
+        add("Positie", money(Math.abs(value)));
+        if (leverage > 1) add("Marge", money(Math.abs(value) / leverage));
+        add(leverage > 1 ? "Instap" : "Aankoop", price(c.entry_price));
+        add("Stop-loss", price(c.entry_price * (1 - direction * status.stop_loss_pct / 100)));
         if (c.liquidation_price) add("Liquidatie", price(c.liquidation_price));
         add("Resultaat", percent(result), result);
       } else add("Positie", "geen");
@@ -171,7 +173,7 @@ function renderDetails() {
   }
   table.append(head, ...[...status.trades].reverse().map((t) => {
     const row = element("tr");
-    row.append(element("td", time(t.time), "num"), element("td", t.coin), element("td", t.side === "buy" ? "Koop" : "Verkoop"),
+    row.append(element("td", time(t.time), "num"), element("td", t.coin), element("td", { buy: "Koop", sell: "Verkoop", short: "Short openen", cover: "Short sluiten" }[t.side]),
       element("td", price(t.price), "num r"), element("td", money(t.value), "num r"), element("td", t.reason || "–", "wrap"));
     return row;
   }));

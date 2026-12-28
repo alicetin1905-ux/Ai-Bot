@@ -23,9 +23,11 @@ Rules:
 """
 SPOT = "Long-only spot. No leverage, no shorting. A round trip costs roughly 0.2% in fees."
 PERPETUAL = (
-    "Long-only USDT perpetuals at {leverage:g}x leverage, no shorting. All amounts and percentage limits refer to "
+    "USDT perpetuals at {leverage:g}x leverage. You may go long or short; one direction per coin at a time, so close a "
+    "position before reversing it. Never short just to have a position: a short loses when the price rises. All amounts and percentage limits refer to "
     "the full position value (notional), not to margin. A round trip costs roughly 0.11% of the position value, plus "
-    "funding. A position is liquidated when the price falls to its liquidation_price."
+    "funding. A position is liquidated when the price reaches its liquidation_price. "
+    "In the data, a negative held amount is a short."
 )
 TOOL_RULES = """
 Trade only by calling the tools; trades described in text are not executed.
@@ -56,9 +58,9 @@ def snapshot(trader):
     equity = ledger.equity(bids)
     return {
         **({"cash": round(ledger.cash, 2)} if trader.config.leverage == 1 else {
-            "leverage": trader.config.leverage, "position_value_total": round(equity - ledger.cash, 2)}),
+            "leverage": trader.config.leverage, "position_value_total": round(trader.exposure(bids), 2)}),
         "equity": round(equity, 2),
-        "buying_blocked": trader.buy_block(equity),
+        "new_positions_blocked": trader.buy_block(equity),
         "limits": vars(trader.risk),
         "coins": {
             symbol: {
@@ -92,7 +94,18 @@ def build_tools(trader):
         """Sell percent (0-100) of the current position in a coin at market price."""
         return attempt(trader.sell, symbol, percent, reason)
 
-    return [buy_crypto, sell_crypto]
+    @tool
+    def short_crypto(symbol: str, quote_amount: float, reason: str) -> str:
+        """Open or increase a short at market price for quote_amount (position value in quote currency)."""
+        return attempt(trader.short, symbol, quote_amount, reason)
+
+    @tool
+    def cover_crypto(symbol: str, percent: float, reason: str) -> str:
+        """Close percent (0-100) of the current short in a coin at market price."""
+        return attempt(trader.cover, symbol, percent, reason)
+
+    tools = [buy_crypto, sell_crypto]
+    return tools + [short_crypto, cover_crypto] if trader.config.leverage > 1 else tools
 
 
 def decide(trader, model):
@@ -102,7 +115,7 @@ def decide(trader, model):
     market = SPOT if trader.config.leverage == 1 else PERPETUAL.format(leverage=trader.config.leverage)
     system_prompt = SYSTEM_PROMPT.format(market=market, symbols=", ".join(trader.config.symbols))
     if isinstance(model, ClaudeCli):
-        return carry_out(trader, model.ask(system_prompt, message, trader.config.symbols))
+        return carry_out(trader, model.ask(system_prompt, message, trader.config.symbols, trader.config.leverage > 1))
     agent = create_agent(
         model, tools=build_tools(trader),
         system_prompt=system_prompt + TOOL_RULES,

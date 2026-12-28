@@ -78,3 +78,107 @@ def test_status_shows_leverage_and_liquidation(trader):
 def test_perpetual_markets_are_requested_from_bybit_global():
     client = BybitSpot(parse_config(CONFIG)).client
     assert client.hostname == "bybit.com" and client.options["fetchMarkets"]["types"] == ["linear"]
+
+
+# --- short ---
+
+def test_short_profits_when_price_falls(trader):
+    trader.short(BTC, 199)
+    assert trader.ledger.amount(BTC) == pytest.approx(-1.99)
+    trader.exchange.price[BTC] = 90
+    trader.cover(BTC, 100)
+    assert trader.ledger.data["positions"] == {}
+    fees = (199 + 179.1) * 0.00055
+    assert trader.ledger.cash == pytest.approx(2000 + 19.9 - fees)
+
+
+def test_partial_cover_keeps_entry_price(trader):
+    trader.short(BTC, 199)
+    entry = trader.ledger.entry_price(BTC)
+    trader.cover(BTC, 50)
+    assert trader.ledger.amount(BTC) == pytest.approx(-0.995)
+    assert trader.ledger.entry_price(BTC) == pytest.approx(entry)
+
+
+def test_short_stop_loss_triggers_on_a_rise_only(trader):
+    for amount in (199, 199, 99):
+        trader.short(BTC, amount)
+    trader.exchange.price[BTC] = 80
+    trader.check_stops()
+    trader.exchange.price[BTC] = 107
+    trader.check_stops()
+    assert trader.ledger.amount(BTC) < 0
+    trader.exchange.price[BTC] = 108.1
+    trader.check_stops()
+    trade = trader.ledger.data["trades"][-1]
+    assert (trade["side"], trade["reason"]) == ("cover", "stop-loss")
+    assert 1955 < trader.ledger.cash < 1960
+
+
+def test_short_liquidation_loses_exactly_the_margin(trader):
+    trader.short(BTC, 200 * 0.99)
+    assert trader.liquidation_price(BTC) == pytest.approx(trader.ledger.entry_price(BTC) * 1.095)
+    trader.exchange.price[BTC] = 150
+    trader.check_stops()
+    assert trader.ledger.data["trades"][-1]["reason"] == "liquidatie"
+    assert trader.ledger.cash == pytest.approx(2000 - 198 * (1 - 0.00055) / 10)
+
+
+def test_long_and_short_both_count_towards_limits(trader):
+    trader.trades_left = 99
+    trader.exchange.price["XRP/USDT"] = 2.0
+    for action, symbol in ((trader.buy, BTC), (trader.short, ETH)):
+        for amount in (199, 199, 99):
+            action(symbol, amount)
+        with pytest.raises(TradeRefused):
+            action(symbol, 20)  # 25% per munt
+    trader.short("SOL/USDT", 199)
+    with pytest.raises(TradeRefused):
+        trader.short("XRP/USDT", 20)  # 60% totaal
+
+
+def test_direction_rules(trader):
+    trader.short(BTC, 100)
+    for action, value in ((trader.buy, 50), (trader.sell, 50), (trader.cover, 101)):
+        with pytest.raises(TradeRefused):
+            action(BTC, value)
+    trader.cover(BTC, 100)
+    trader.buy(BTC, 100)
+    with pytest.raises(TradeRefused):
+        trader.short(BTC, 50)
+
+
+def test_daily_loss_blocks_shorts(trader):
+    trader.ledger.start_day("x", 2000)
+    trader.buy(BTC, 100)
+    trader.ledger.data["cash"] -= 150
+    with pytest.raises(TradeRefused, match="dagverlies"):
+        trader.short(ETH, 50)
+
+
+def test_short_pays_no_funding(trader):
+    trader.short(BTC, 100)
+    trader.check_stops()
+    before = trader.ledger.cash
+    trader.clock[0] += 86400
+    trader.check_stops()
+    assert trader.ledger.cash == before
+
+
+def test_spot_never_shorts(tmp_path):
+    spot = make(tmp_path)
+    with pytest.raises(TradeRefused, match="spot"):
+        spot.short("BTC/USDC", 50)
+    from bybit_bot.agent import build_tools
+    from bybit_bot.claude_cli import schema
+    assert len(build_tools(spot)) == 2
+    assert "short" not in json.dumps(schema(["BTC/USDC"], False))
+
+
+def test_claude_can_short(trader):
+    from bybit_bot.claude_cli import carry_out
+    decision = {"summary": "ok", "trades": [
+        {"action": "short", "symbol": BTC, "value": 100, "reason": "dalend"},
+        {"action": "cover", "symbol": ETH, "value": 100, "reason": "x"}]}
+    text = carry_out(trader, decision)
+    assert trader.ledger.amount(BTC) == -1 and "Sluiten short ETH/USDT geweigerd" in text

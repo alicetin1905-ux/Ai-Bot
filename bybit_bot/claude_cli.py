@@ -21,14 +21,21 @@ HIDDEN_ENV = ("BYBIT_", "DASHBOARD_", "OPENAI_", "ANTHROPIC_API_KEY", "ANTHROPIC
 INSTRUCTIONS = """
 Return your decision as structured output:
 - trades: executed in order, may be empty. For "buy", value is the position value to buy, in quote currency.
-  For "sell", value is the percentage (0-100) of the current position to sell.
-- summary: a short explanation of your decision, in Dutch.
+  For "sell", value is the percentage (0-100) of the current long to sell.
+{short}- summary: a short explanation of your decision, in Dutch.
 """
 
 
-def schema(symbols):
+SHORT_INSTRUCTIONS = """\
+  For "short", value is the position value to short, in quote currency.
+  For "cover", value is the percentage (0-100) of the current short to close.
+"""
+VERBS = {"buy": "Aankoop", "sell": "Verkoop", "short": "Short", "cover": "Sluiten short"}
+
+
+def schema(symbols, shorting):
     trade = {
-        "action": {"type": "string", "enum": ["buy", "sell"]},
+        "action": {"type": "string", "enum": ["buy", "sell", "short", "cover"] if shorting else ["buy", "sell"]},
         "symbol": {"type": "string", "enum": list(symbols)},
         "value": {"type": "number"},
         "reason": {"type": "string"},
@@ -50,11 +57,13 @@ class ClaudeCli:
         if not self.path:
             raise ConfigError("Claude Code is niet geïnstalleerd; zie README, onderdeel AI-model.")
 
-    def ask(self, system_prompt, message, symbols):
+    def ask(self, system_prompt, message, symbols, shorting):
+        instructions = INSTRUCTIONS.format(short=SHORT_INSTRUCTIONS if shorting else "")
         command = [
             self.path, "-p", "--model", self.model, "--tools", "", "--setting-sources", "",
             "--strict-mcp-config", "--no-session-persistence", "--output-format", "json",
-            "--system-prompt", system_prompt + INSTRUCTIONS, "--json-schema", json.dumps(schema(symbols)),
+            "--system-prompt", system_prompt + instructions,
+            "--json-schema", json.dumps(schema(symbols, shorting)),
         ]
         env = {k: v for k, v in os.environ.items() if not k.startswith(HIDDEN_ENV)}
         with tempfile.TemporaryDirectory() as empty:  # geen projectbestanden meelezen
@@ -73,10 +82,8 @@ def carry_out(trader, decision):
     """Voer de voorstellen uit; weigeringen komen in de uitleg te staan."""
     lines = [decision["summary"]]
     for trade in decision["trades"]:
-        action = trader.buy if trade["action"] == "buy" else trader.sell
         try:
-            action(trade["symbol"], trade["value"], trade["reason"])
+            getattr(trader, trade["action"])(trade["symbol"], trade["value"], trade["reason"])
         except TradeRefused as error:
-            verb = "Aankoop" if trade["action"] == "buy" else "Verkoop"
-            lines.append(f"{verb} {trade['symbol']} geweigerd: {error}")
+            lines.append(f"{VERBS[trade['action']]} {trade['symbol']} geweigerd: {error}")
     return "\n".join(lines)

@@ -1,7 +1,7 @@
 # AI-handelsbot voor Bybit: BTC, ETH, SOL, XRP
 
 Een AI-model bekijkt elke 4 uur de markt en handelt in BTC, ETH, SOL en XRP.
-Ingesteld: **paper** (echte koersen, nepgeld), 2.000 USDT, Bybit USDT-perpetuals met **10x hefboom**, alleen long.
+Ingesteld: **paper** (echte koersen, nepgeld), 2.000 USDT, Bybit USDT-perpetuals met **10x hefboom**, long en short.
 
 > Handelen in crypto kan je je inleg kosten. Er is geen bewijs dat deze bot winst maakt.
 
@@ -57,8 +57,10 @@ persoonlijk gebruik en noemen een automatische bot niet. Voor echt geld is een A
 - **Hefboom werkt alleen in paper.** Echte hefboomorders zijn niet ingebouwd; `demo` en `live` weigeren te starten.
 - Bybit beperkt zijn wereldwijde platform voor inwoners van de EER, waaronder Nederland. Voor echt geld is daar
   Bybit EU bedoeld: `region: "eu"`, `quote: "USDC"`, `leverage: 1`.
-- De simulatie rekent 0,055% kosten per order, 0,01% financiering per 8 uur en liquidatie bij ongeveer 9,5% daling
-  (10x). Werkelijke tarieven en slippage wijken af. De koers wordt alleen op controlemomenten bekeken.
+- Met hefboom kan de bot ook **short** gaan: winst bij een daling, verlies bij een stijging. Per munt is er één
+  richting tegelijk. Alle limieten gelden voor long en short samen, zonder ze tegen elkaar weg te strepen.
+- De simulatie rekent 0,055% kosten per order, 0,01% financiering per 8 uur (alleen longs) en liquidatie bij ongeveer
+  9,5% koersbeweging tegen je positie in (10x). Werkelijke tarieven en slippage wijken af. De koers wordt alleen op controlemomenten bekeken.
 
 ## Risicolimieten
 
@@ -72,7 +74,7 @@ De limieten staan onder `risk` in `config.json` en worden in code afgedwongen. H
 | `max_order_pct` | 10 | grootste aankoop, % van de portefeuille |
 | `max_position_pct` | 25 | maximaal in één munt; met 8% stop-loss is dat ongeveer 2% verlies van de portefeuille |
 | `max_total_exposure_pct` | 60 | maximaal in alle munten samen |
-| `stop_loss_pct` | 8 | verkoop bij dit verlies ten opzichte van de gemiddelde aankoopprijs |
+| `stop_loss_pct` | 8 | sluit bij dit verlies ten opzichte van de gemiddelde instapprijs |
 | `max_daily_loss_pct` | 5 | geen aankopen meer tot de volgende dag (UTC) |
 | `max_drawdown_pct` | 20 | geen aankopen meer onder dit totale verlies |
 | `max_trades_per_cycle` | 4 | maximaal aantal AI-transacties per ronde |

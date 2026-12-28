@@ -59,7 +59,7 @@ def show_status(trader):
     ledger, bids = trader.ledger, trader.bids()
     equity, leverage = ledger.equity(bids), trader.config.leverage
     print(f"Modus {trader.config.mode} {leverage:g}x | waarde {equity:.2f} | "
-          f"vrij {equity - (equity - ledger.cash) / leverage:.2f} {trader.config.quote} | startbudget {ledger.data['budget']:.2f}")
+          f"vrij {equity - trader.exposure(bids) / leverage:.2f} {trader.config.quote} | startbudget {ledger.data['budget']:.2f}")
     for symbol, bid in bids.items():
         print(f"  {symbol:<10} prijs {bid:<12g} positie {ledger.amount(symbol):.8g}")
     if ledger.pending:
