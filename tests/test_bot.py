@@ -150,10 +150,10 @@ def test_stop_loss_sells_only_the_losing_coin_even_without_trades_left(tmp_path)
     trader.buy(BTC, 90)
     trader.buy(ETH, 90)
     trader.trades_left = 0
-    trader.exchange.price[BTC] = 96
+    trader.exchange.price[BTC] = 93
     trader.check_stops()
     assert trader.ledger.amount(BTC) > 0
-    trader.exchange.price[BTC] = 94
+    trader.exchange.price[BTC] = 91
     trader.check_stops()
     assert trader.ledger.amount(BTC) == 0
     assert trader.ledger.amount(ETH) > 0

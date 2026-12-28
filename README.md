@@ -64,7 +64,7 @@ Deze staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-m
 | `max_order_pct` | 10 | grootste aankoop, % van de portefeuille |
 | `max_position_pct` | 20 | maximaal in één munt |
 | `max_total_exposure_pct` | 60 | maximaal in alle munten samen |
-| `stop_loss_pct` | 5 | verkoop bij dit verlies ten opzichte van de gemiddelde aankoopprijs |
+| `stop_loss_pct` | 8 | verkoop bij dit verlies ten opzichte van de gemiddelde aankoopprijs |
 | `max_daily_loss_pct` | 5 | geen aankopen meer tot de volgende dag (UTC) |
 | `max_drawdown_pct` | 20 | geen aankopen meer onder dit totale verlies |
 | `max_trades_per_cycle` | 4 | maximaal aantal AI-transacties per ronde |
