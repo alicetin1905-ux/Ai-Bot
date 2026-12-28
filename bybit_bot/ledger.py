@@ -1,0 +1,86 @@
+"""Eigen boekhouding van de bot, op schijf.
+
+De bot kent alleen het toegewezen budget en wat hij zelf kocht. Munten die al op
+je account stonden tellen niet mee en worden nooit verkocht.
+"""
+
+import json
+import os
+import time
+from pathlib import Path
+
+
+class Ledger:
+    def __init__(self, path, budget):
+        self.path = Path(path)
+        if self.path.exists():
+            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+        else:
+            self.data = {
+                "budget": budget,
+                "cash": budget,
+                "positions": {},
+                "pending": None,
+                "day": None,
+                "day_start_equity": budget,
+                "trades": [],
+            }
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(self.data, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, self.path)
+
+    @property
+    def cash(self):
+        return self.data["cash"]
+
+    @property
+    def pending(self):
+        return self.data["pending"]
+
+    def amount(self, symbol):
+        return self.data["positions"].get(symbol, {}).get("amount", 0.0)
+
+    def entry_price(self, symbol):
+        position = self.data["positions"].get(symbol)
+        return position["cost"] / position["amount"] if position else None
+
+    def equity(self, bids):
+        return self.cash + sum(p["amount"] * bids[s] for s, p in self.data["positions"].items())
+
+    def start_day(self, day, equity):
+        if self.data["day"] != day:
+            self.data.update(day=day, day_start_equity=equity)
+            self.save()
+
+    def set_pending(self, pending):
+        self.data["pending"] = pending
+        self.save()
+
+    def apply(self, symbol, side, fill, reason):
+        """Verwerk een fill en wis de openstaande order in dezelfde schrijfactie."""
+        if fill.base > 0:
+            positions = self.data["positions"]
+            position = positions.setdefault(symbol, {"amount": 0.0, "cost": 0.0})
+            if side == "buy":
+                self.data["cash"] -= fill.quote
+                position["amount"] += fill.base
+                position["cost"] += fill.quote
+            else:
+                self.data["cash"] += fill.quote
+                share = min(1.0, fill.base / position["amount"]) if position["amount"] else 1.0
+                position["cost"] *= 1 - share
+                position["amount"] *= 1 - share
+            if position["amount"] <= 1e-12:
+                del positions[symbol]
+            self.data["trades"].append(
+                {"time": int(time.time()), "symbol": symbol, "side": side,
+                 "amount": fill.base, "quote": fill.quote, "reason": reason}
+            )
+        self.data["pending"] = None
+        self.save()

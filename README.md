@@ -1,0 +1,79 @@
+# AI-handelsbot voor Bybit: BTC, ETH, SOL, XRP
+
+Een AI-model bekijkt elk uur de markt en koopt of verkoopt BTC, ETH, SOL en XRP op Bybit **spot**.
+Geen hefboom en geen short. Standaard draait de bot in **paper**: echte koersen, nepgeld.
+
+> Handelen in crypto kan je je inleg kosten. Er is geen bewijs dat deze bot winst maakt.
+
+## Starten
+
+Vereist: Python 3.10+ en een OpenAI-API-key (of een andere OpenAI-compatibele API).
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # vul OPENAI_API_KEY in
+
+python -m bybit_bot check        # test de verbinding met Bybit
+python -m bybit_bot once         # één beslisronde
+python -m bybit_bot run          # doorlopend, stoppen met Ctrl+C
+python -m bybit_bot status       # waarde en posities
+```
+
+Draai de bot op een computer of server in een regio waar Bybit beschikbaar is.
+
+## Modi (`mode` in `config.json`)
+
+| Mode | Koersen | Orders | Nodig |
+|---|---|---|---|
+| `paper` | echt | gesimuleerd, 0,1% kosten | alleen de AI-key |
+| `demo` | echt | naar Bybit Demo Trading, nepgeld | API-key gemaakt binnen Demo Trading |
+| `live` | echt | **echt geld** | gewone API-key en `LIVE_TRADING_BEVESTIGD=ja` in `.env` |
+
+Volg de volgorde paper, demo, live. Geef de API-key alleen rechten voor spot-handel, **nooit voor opnames**,
+en beperk hem tot je eigen IP-adres. Demo en live vereisen een Unified Trading Account.
+
+## Regio en munt
+
+- `region: "eu"` gebruikt bybit.eu, `"global"` gebruikt bybit.com. Een key werkt alleen bij de eigen omgeving.
+- `quote: "USDC"` is de standaard omdat Bybit EU de USDT-paren op 8 januari 2027 verwijdert.
+  Op bybit.com kan ook `"USDT"`.
+
+## Risicolimieten
+
+Deze staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-model kan ze niet omzeilen.
+
+| Instelling | Standaard | Betekenis |
+|---|---|---|
+| `max_order_pct` | 10 | grootste aankoop, % van de portefeuille |
+| `max_position_pct` | 20 | maximaal in één munt |
+| `max_total_exposure_pct` | 60 | maximaal in alle munten samen |
+| `stop_loss_pct` | 5 | verkoop bij dit verlies ten opzichte van de gemiddelde aankoopprijs |
+| `max_daily_loss_pct` | 5 | geen aankopen meer tot de volgende dag (UTC) |
+| `max_drawdown_pct` | 20 | geen aankopen meer onder dit totale verlies |
+| `max_trades_per_cycle` | 4 | maximaal aantal AI-transacties per ronde |
+
+`budget` is het bedrag waarmee de bot mag werken. Munten die je zelf al had, laat hij met rust.
+
+## Goed om te weten
+
+- **De stop-loss werkt alleen zolang de bot draait.** Hij staat niet als order bij Bybit. Stop je de bot,
+  dan blijven posities open en onbewaakt. Bij snelle dalingen kan de verkoopprijs lager liggen.
+- De boekhouding staat in `state/`. Verwijder die niet zolang er posities open zijn: dan vergeet de bot ze.
+  Een ander `budget` geldt pas bij een nieuwe boekhouding.
+- Handel niet zelf in munten die de bot heeft gekocht; dan klopt zijn boekhouding niet meer.
+- Elke beslisronde kost AI-tokens. Pas zo nodig `decision_interval_minutes` aan.
+
+## Verschil met HKUDS/AI-Trader
+
+De crypto-agent van [AI-Trader](https://github.com/HKUDS/AI-Trader) simuleert op historische bestanden;
+de Bybit-module daar is niet aan de agent gekoppeld. Deze repository neemt het agent-concept en delen van de
+prompt over (MIT, zie `NOTICE`) en voegt live koersen, echte orderverwerking en risicolimieten toe.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
