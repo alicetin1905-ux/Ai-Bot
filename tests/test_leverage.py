@@ -7,10 +7,18 @@ from bybit_bot import trader as trader_module
 from bybit_bot.config import ConfigError, parse_config
 from bybit_bot.dashboard import build_status
 from bybit_bot.exchange import BybitSpot
+from bybit_bot.ledger import Ledger
 from bybit_bot.trader import TradeRefused
 from test_bot import CONFIG, make
 
 BTC, ETH = "BTC/USDT", "ETH/USDT"
+
+
+def plan(symbol, stop, targets=(), trailing=0, start=0):
+    return {"symbol": symbol, "stop_loss_pct": stop, "trailing_pct": trailing, "trailing_start_pct": start,
+            "take_profits": [{"at_pct": a, "close_pct": c} for a, c in targets]}
+
+
 GITHUB = json.loads((Path(__file__).parent.parent / "config.github.json").read_text())
 
 
@@ -171,7 +179,7 @@ def test_spot_never_shorts(tmp_path):
         spot.short("BTC/USDC", 50)
     from bybit_bot.agent import build_tools
     from bybit_bot.claude_cli import schema
-    assert len(build_tools(spot)) == 2
+    assert len(build_tools(spot)) == 3
     assert "short" not in json.dumps(schema(["BTC/USDC"], False))
 
 
@@ -179,9 +187,11 @@ def test_claude_can_short(trader):
     from bybit_bot.claude_cli import carry_out
     decision = {"summary": "ok", "trades": [
         {"action": "short", "symbol": BTC, "value": 100, "reason": "dalend"},
-        {"action": "cover", "symbol": ETH, "value": 100, "reason": "x"}]}
+        {"action": "cover", "symbol": ETH, "value": 100, "reason": "x"}],
+        "exits": [plan(BTC, 5), plan(ETH, 5)]}
     text = carry_out(trader, decision)
     assert trader.ledger.amount(BTC) == -1 and "Sluiten short ETH/USDT geweigerd" in text
+    assert "Exitplan ETH/USDT geweigerd" in text and trader.exits(BTC)["stop"] == 5
 
 
 @pytest.mark.parametrize("action,close,hold,hit", [("buy", "sell", 115, 116.2), ("short", "cover", 85, 83.8)])
@@ -196,3 +206,73 @@ def test_take_profit_closes_at_sixteen_percent(trader, action, close, hold, hit)
     trade = trader.ledger.data["trades"][-1]
     assert (trade["side"], trade["reason"]) == (close, "take-profit")
     assert trader.ledger.cash == pytest.approx(2032, abs=0.5)
+
+
+# --- exitplan ---
+
+def move(trader, price):
+    trader.exchange.price[BTC] = price
+    trader.check_stops()
+    return trader.ledger.amount(BTC)
+
+
+@pytest.mark.parametrize("bad", [
+    plan(BTC, 8.1), plan(BTC, 0), plan(BTC, -1), plan(BTC, float("nan")), plan(ETH, 5),
+    plan(BTC, 5, [(5, 101)]), plan(BTC, 5, [(0, 50)]), plan(BTC, 5, [(i, 10) for i in (1, 2, 3, 4)]),
+    plan(BTC, 5, trailing=100), plan(BTC, 5, trailing=-1),
+])
+def test_exit_plan_cannot_exceed_limits(trader, bad):
+    trader.buy(BTC, 100)
+    with pytest.raises(TradeRefused):
+        trader.set_exits(**bad)
+    assert trader.exits(BTC)["stop"] == 8
+
+
+@pytest.mark.parametrize("action,sign", [("buy", 1), ("short", -1)])
+def test_partial_targets_then_trailing(trader, action, sign):
+    at = lambda pct: 100 * (1 + sign * pct / 100)
+    getattr(trader, action)(BTC, 100)
+    trader.set_exits(**plan(BTC, 5, [(12, 50), (6, 50)], trailing=4, start=5))
+    assert abs(move(trader, at(4.5))) == 1  # trailing nog niet actief
+    assert "best" not in trader.ledger.data["positions"][BTC]
+    assert abs(move(trader, at(6.5))) == pytest.approx(0.5)
+    assert abs(move(trader, at(6.5))) == pytest.approx(0.5)  # zelfde stap niet nog eens
+    assert abs(move(trader, at(12.5))) == pytest.approx(0.25)
+    assert abs(move(trader, at(10))) == pytest.approx(0.25)
+    assert move(trader, at(7)) == 0
+    assert [t["reason"] for t in trader.ledger.data["trades"][1:]] == ["take-profit", "take-profit", "trailing stop"]
+
+
+def test_price_jump_runs_all_targets_at_once(trader):
+    trader.buy(BTC, 100)
+    trader.set_exits(**plan(BTC, 5, [(5, 50), (10, 100)]))
+    assert move(trader, 111) == 0
+
+
+def test_tighter_stop_and_new_plan_keep_trailing_level(trader):
+    trader.buy(BTC, 100)
+    trader.set_exits(**plan(BTC, 3, trailing=5))
+    move(trader, 110)
+    trader.set_exits(**plan(BTC, 3, trailing=5))  # opnieuw instellen laat de trail niet zakken
+    move(trader, 106)
+    assert trader.exit_prices(BTC)["trailing_stop"] == pytest.approx(104.5)
+    assert move(trader, 104.4) == 0
+    trader.buy(BTC, 100)
+    trader.set_exits(**plan(BTC, 3))
+    assert move(trader, 104.4 * 0.965) == 0
+
+
+def test_plan_survives_restart_and_failed_target_is_retried(trader):
+    trader.buy(BTC, 100)
+    trader.set_exits(**plan(BTC, 5, [(5, 50)]))
+    trader.ledger = Ledger(trader.ledger.path, 1)
+    real, trader._execute = trader._execute, lambda *a: 1 / 0
+    assert move(trader, 106) == 1
+    trader._execute = real
+    assert move(trader, 106) == pytest.approx(0.5)
+
+
+def test_status_contains_exit_prices(trader):
+    trader.buy(BTC, 100)
+    coins = build_status(trader, False)["coins"]
+    assert coins[0]["exits"]["targets"][0]["close_pct"] == 100 and coins[1]["exits"] is None

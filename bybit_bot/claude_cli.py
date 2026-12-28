@@ -22,7 +22,9 @@ INSTRUCTIONS = """
 Return your decision as structured output:
 - trades: executed in order, may be empty. For "buy", value is the position value to buy, in quote currency.
   For "sell", value is the percentage (0-100) of the current long to sell.
-{short}- summary: a short explanation of your decision, in Dutch.
+{short}- exits: exit plans to set or replace, applied after the trades. Give one for every position you open.
+  Leave out positions whose plan should stay as it is.
+- summary: a short explanation of your decision, in Dutch.
 """
 
 
@@ -40,11 +42,21 @@ def schema(symbols, shorting):
         "value": {"type": "number"},
         "reason": {"type": "string"},
     }
+    number = {"type": "number"}
+    target = {"at_pct": number, "close_pct": number}
+    exit_plan = {
+        "symbol": trade["symbol"], "stop_loss_pct": number,
+        "take_profits": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": list(target), "properties": target}},
+        "trailing_pct": number, "trailing_start_pct": number,
+    }
     return {
-        "type": "object", "additionalProperties": False, "required": ["trades", "summary"],
+        "type": "object", "additionalProperties": False, "required": ["trades", "exits", "summary"],
         "properties": {
             "trades": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": list(trade), "properties": trade}},
+            "exits": {"type": "array", "items": {
+                "type": "object", "additionalProperties": False, "required": list(exit_plan), "properties": exit_plan}},
             "summary": {"type": "string"},
         },
     }
@@ -86,4 +98,9 @@ def carry_out(trader, decision):
             getattr(trader, trade["action"])(trade["symbol"], trade["value"], trade["reason"])
         except TradeRefused as error:
             lines.append(f"{VERBS[trade['action']]} {trade['symbol']} geweigerd: {error}")
+    for plan in decision["exits"]:
+        try:
+            trader.set_exits(**plan)
+        except TradeRefused as error:
+            lines.append(f"Exitplan {plan['symbol']} geweigerd: {error}")
     return "\n".join(lines)

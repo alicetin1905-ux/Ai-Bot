@@ -10,6 +10,7 @@ from .config import MAINTENANCE_MARGIN
 from .exchange import PERP_TAKER_FEE, TAKER_FEE, Fill, OrderRejected, OrderUncertain
 
 log = logging.getLogger("bybit_bot")
+MAX_TARGETS = 3
 FORGET_UNKNOWN_ORDER_AFTER = 300  # seconden
 # Aanname voor paper trading: 0,01% van de positie per 8 uur. Werkelijke tarieven wisselen.
 FUNDING_PER_SECOND = 0.0001 / (8 * 3600)
@@ -114,6 +115,91 @@ class Trader:
             amount = abs(held)  # geen restje dat een positie de andere kant op blokkeert
         return self._execute(symbol, side, amount, price, reason)
 
+    def set_exits(self, symbol, stop_loss_pct, take_profits, trailing_pct=0, trailing_start_pct=0):
+        """Leg het exitplan van een open positie vast. De bot voert het tussen de beslisrondes uit.
+
+        Alle percentages zijn koersbeweging. take_profits is een lijst met at_pct (winst waarbij
+        gesloten wordt) en close_pct (deel van de dan resterende positie). trailing_pct 0 is uit.
+        """
+        if not self.ledger.amount(symbol):
+            raise TradeRefused(f"geen positie in {symbol}")
+        targets = sorted(([t["at_pct"], t["close_pct"]] for t in take_profits), key=lambda t: t[0])
+        values = [stop_loss_pct, trailing_pct, trailing_start_pct, *(v for t in targets for v in t)]
+        if not all(math.isfinite(v) for v in values):
+            raise TradeRefused("ongeldig getal in exitplan")
+        if not 0 < stop_loss_pct <= self.risk.stop_loss_pct:
+            raise TradeRefused(f"stop-loss moet tussen 0 en {self.risk.stop_loss_pct:g}% liggen")
+        if len(targets) > MAX_TARGETS or any(not (0 < at <= 100 and 0 < part <= 100) for at, part in targets):
+            raise TradeRefused(f"maximaal {MAX_TARGETS} take-profits, elk tussen 0 en 100%")
+        if not (0 <= trailing_pct < 100 and 0 <= trailing_start_pct <= 100):
+            raise TradeRefused("trailing stop moet tussen 0 en 100% liggen")
+        if not targets and not trailing_pct:
+            targets = [[self.risk.take_profit_pct, 100]]
+        position = self.ledger.data["positions"][symbol]
+        if not trailing_pct:
+            position.pop("best", None)  # anders blijft de beste koers staan: een trail zakt nooit terug
+        position["exits"] = {"stop": stop_loss_pct, "targets": targets,
+                             "trailing": trailing_pct, "trailing_start": trailing_start_pct}
+        self.ledger.save()
+
+    def exits(self, symbol):
+        """Het geldende exitplan, of de standaardwaarden uit config.json."""
+        return self.ledger.data["positions"][symbol].setdefault("exits", {
+            "stop": self.risk.stop_loss_pct, "targets": [[self.risk.take_profit_pct, 100]],
+            "trailing": 0, "trailing_start": 0})
+
+    def exit_prices(self, symbol):
+        """Het exitplan omgerekend naar koersen, of None zonder positie."""
+        if not self.ledger.amount(symbol):
+            return None
+        plan, entry = self.exits(symbol), self.ledger.entry_price(symbol)
+        direction = 1 if self.ledger.amount(symbol) > 0 else -1
+        best = self.ledger.data["positions"][symbol].get("best")
+        return {
+            "stop": entry * (1 - direction * plan["stop"] / 100),
+            "targets": [{"price": entry * (1 + direction * at / 100), "close_pct": part}
+                        for at, part in plan["targets"]],
+            "trailing_pct": plan["trailing"],
+            "trailing_start": entry * (1 + direction * plan["trailing_start"] / 100),
+            "trailing_stop": best * (1 - direction * plan["trailing"] / 100) if best and plan["trailing"] else None,
+        }
+
+    def _update_trailing(self, symbol, price, direction, gain):
+        """Schuif de beste koers op zodra de trailing stop actief is."""
+        plan, position = self.exits(symbol), self.ledger.data["positions"][symbol]
+        best = position.get("best")
+        if plan["trailing"] and (gain >= plan["trailing_start"] if best is None else (price - best) * direction > 0):
+            position["best"] = price
+            self.ledger.save()
+
+    def _run_exits(self, symbol, price, direction):
+        gain = (price / self.ledger.entry_price(symbol) - 1) * direction * 100
+        self._update_trailing(symbol, price, direction, gain)
+        prices = self.exit_prices(symbol)
+        trailing = prices["trailing_stop"]
+        reason = ("stop-loss" if (prices["stop"] - price) * direction >= 0
+                  else "trailing stop" if trailing and (trailing - price) * direction >= 0 else None)
+        if reason:
+            if self.exchange.round_amount(symbol, abs(self.ledger.amount(symbol)), price):
+                self._close(symbol, 100, reason)
+            return
+        targets = self.exits(symbol)["targets"]
+        while targets and gain >= targets[0][0]:
+            # Eerst van de lijst: de order slaat beide wijzigingen in één keer op.
+            target = targets.pop(0)
+            if not self.exchange.round_amount(symbol, abs(self.ledger.amount(symbol)) * target[1] / 100, price):
+                self.ledger.save()  # deel is te klein om te verhandelen
+                continue
+            try:
+                self._close(symbol, target[1], "take-profit")
+            except Exception:
+                if not self.ledger.pending:
+                    targets.insert(0, target)
+                    self.ledger.save()
+                raise
+            if not self.ledger.amount(symbol):
+                return
+
     def _check(self, symbol, value):
         if symbol not in self.config.symbols:
             raise TradeRefused(f"{symbol} is niet toegestaan; kies uit {self.config.symbols}")
@@ -197,7 +283,7 @@ class Trader:
                     cost / self.config.leverage, self.config.quote)
 
     def check_stops(self):
-        """Sluit posities die de stop-loss of take-profit raken. Werkt ook zonder AI-model."""
+        """Voer liquidaties en exitplannen uit. Werkt ook zonder AI-model."""
         if not self.resolve_pending():
             return
         if self.config.leverage > 1:
@@ -211,10 +297,6 @@ class Trader:
                 if liquidation and (liquidation - price) * direction >= 0:
                     self._liquidate(symbol)
                     continue
-                gain = (price / self.ledger.entry_price(symbol) - 1) * direction * 100
-                reason = ("stop-loss" if gain <= -self.risk.stop_loss_pct
-                          else "take-profit" if gain >= self.risk.take_profit_pct else None)
-                if reason and self.exchange.round_amount(symbol, abs(held), price):
-                    self._close(symbol, 100, reason)
+                self._run_exits(symbol, price, direction)
             except Exception as error:  # één munt mag de andere stops niet blokkeren
                 log.error("Controle stop-loss/take-profit voor %s mislukt: %s", symbol, error)

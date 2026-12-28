@@ -138,8 +138,12 @@ function renderNumbers() {
         add("Positie", money(Math.abs(value)));
         if (leverage > 1) add("Marge", money(Math.abs(value) / leverage));
         add(leverage > 1 ? "Instap" : "Aankoop", price(c.entry_price));
-        add("Stop-loss", price(c.entry_price * (1 - direction * status.stop_loss_pct / 100)));
-        add("Take-profit", price(c.entry_price * (1 + direction * status.take_profit_pct / 100)));
+        add("Stop-loss", price(c.exits.stop));
+        c.exits.targets.forEach((t) => add(`TP (${number(t.close_pct, 0)}%)`, price(t.price)));
+        if (c.exits.trailing_pct) {
+          const active = c.exits.trailing_stop;
+          add(`Trailing ${number(c.exits.trailing_pct, 1)}%`, active ? price(active) : `vanaf ${price(c.exits.trailing_start)}`);
+        }
         if (c.liquidation_price) add("Liquidatie", price(c.liquidation_price));
         add("Resultaat", percent(result), result);
       } else add("Positie", "geen");

@@ -74,11 +74,18 @@ De limieten staan onder `risk` in `config.json` en worden in code afgedwongen. H
 | `max_order_pct` | 10 | grootste aankoop, % van de portefeuille |
 | `max_position_pct` | 25 | maximaal in één munt; met 8% stop-loss is dat ongeveer 2% verlies van de portefeuille |
 | `max_total_exposure_pct` | 60 | maximaal in alle munten samen |
-| `stop_loss_pct` | 8 | sluit bij dit verlies ten opzichte van de gemiddelde instapprijs |
-| `take_profit_pct` | 16 | sluit bij deze winst ten opzichte van de gemiddelde instapprijs |
+| `stop_loss_pct` | 8 | **harde bovengrens** voor het verlies ten opzichte van de gemiddelde instapprijs; het AI-model mag krapper |
+| `take_profit_pct` | 16 | standaard take-profit als het AI-model geen eigen plan opgeeft |
 | `max_daily_loss_pct` | 5 | geen aankopen meer tot de volgende dag (UTC) |
 | `max_drawdown_pct` | 20 | geen aankopen meer onder dit totale verlies |
 | `max_trades_per_cycle` | 4 | maximaal aantal AI-transacties per ronde |
+
+Binnen deze grenzen beslist het AI-model zelf over openen, verkleinen en sluiten. Per positie legt het een exitplan
+vast dat de bot tussen de beslisrondes uitvoert:
+
+- een eigen stop-loss, hooguit `stop_loss_pct`;
+- maximaal 3 take-profits in stappen, elk voor een deel van de dan resterende positie;
+- een trailing stop, die meeschuift met de beste koers en nooit terug.
 
 `budget` is het bedrag waarmee de bot mag werken. Munten die je zelf al had, laat hij met rust.
 

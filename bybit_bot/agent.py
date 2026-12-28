@@ -2,6 +2,8 @@
 
 import json
 
+from typing_extensions import TypedDict
+
 from langchain.agents import create_agent
 from langchain_core.tools import tool
 
@@ -19,6 +21,15 @@ Goals:
 Rules:
 - {market} Allowed symbols: {symbols}.
 - Doing nothing is a valid decision.
+- You decide when to open, reduce and close. You also manage an exit plan per open position, which the bot
+  executes between your decisions (you decide every {hours:g} hours):
+  - stop_loss_pct: loss at which the whole position closes, at most {max_stop:g}.
+  - take_profits: up to 3 steps. at_pct is the gain, close_pct the part of the then remaining position to close.
+  - trailing_pct: close the whole position when price retraces this much from its best level; 0 disables it.
+    trailing_start_pct is the gain at which trailing begins.
+  All these percentages are price moves from the average entry, not returns on margin. A new plan replaces the old
+  one. Without a plan the bot uses a {max_stop:g}% stop and a full take-profit at {default_target:g}%.
+  Keep stops outside normal volatility (see atr14_pct) and only change a plan for a good reason.
 - Limits are enforced in code. If a trade is refused, do not try to work around it.
 """
 SPOT = "Long-only spot. No leverage, no shorting. A round trip costs roughly 0.2% in fees."
@@ -69,11 +80,18 @@ def snapshot(trader):
                 "held_value": round(ledger.amount(symbol) * bids[symbol], 2),
                 "entry_price": ledger.entry_price(symbol),
                 **({"liquidation_price": trader.liquidation_price(symbol)} if trader.config.leverage > 1 else {}),
+                **({"exit_plan": trader.exits(symbol), "exit_prices": trader.exit_prices(symbol)}
+                   if ledger.amount(symbol) else {}),
                 **{tf: indicators(trader.exchange.candles(symbol, tf, 60)) for tf in ("1h", "1d")},
             }
             for symbol in trader.config.symbols
         },
     }
+
+
+class Target(TypedDict):
+    at_pct: float
+    close_pct: float
 
 
 def build_tools(trader):
@@ -104,7 +122,17 @@ def build_tools(trader):
         """Close percent (0-100) of the current short in a coin at market price."""
         return attempt(trader.cover, symbol, percent, reason)
 
-    tools = [buy_crypto, sell_crypto]
+    @tool
+    def set_exits(symbol: str, stop_loss_pct: float, take_profits: list[Target],
+                  trailing_pct: float = 0, trailing_start_pct: float = 0) -> str:
+        """Set or replace the exit plan of an open position."""
+        try:
+            trader.set_exits(symbol, stop_loss_pct, take_profits, trailing_pct, trailing_start_pct)
+            return "Exit plan saved."
+        except TradeRefused as error:
+            return f"Refused: {error}"
+
+    tools = [buy_crypto, sell_crypto, set_exits]
     return tools + [short_crypto, cover_crypto] if trader.config.leverage > 1 else tools
 
 
@@ -113,7 +141,9 @@ def decide(trader, model):
     trader.start_cycle()
     message = "Current portfolio and market data:\n" + json.dumps(snapshot(trader))
     market = SPOT if trader.config.leverage == 1 else PERPETUAL.format(leverage=trader.config.leverage)
-    system_prompt = SYSTEM_PROMPT.format(market=market, symbols=", ".join(trader.config.symbols))
+    system_prompt = SYSTEM_PROMPT.format(
+        market=market, symbols=", ".join(trader.config.symbols), max_stop=trader.risk.stop_loss_pct,
+        default_target=trader.risk.take_profit_pct, hours=trader.config.decision_interval_minutes / 60)
     if isinstance(model, ClaudeCli):
         return carry_out(trader, model.ask(system_prompt, message, trader.config.symbols, trader.config.leverage > 1))
     agent = create_agent(

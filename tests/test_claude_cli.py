@@ -30,7 +30,7 @@ def test_trades_pass_through_limits(tmp_path, fake_claude):
     trades = [{"action": "buy", "symbol": BTC, "value": 80, "reason": "trend"},
               {"action": "buy", "symbol": ETH, "value": 900, "reason": "alles"},
               {"action": "sell", "symbol": ETH, "value": 50, "reason": "x"}]
-    model, folder = fake_claude({"is_error": False, "structured_output": {"trades": trades, "summary": "Koop BTC"}})
+    model, folder = fake_claude({"is_error": False, "structured_output": {"trades": trades, "exits": [], "summary": "Koop BTC"}})
     trader = make(tmp_path)
     text = decide(trader, model)
     assert trader.ledger.cash == 920 and len(trader.ledger.data["trades"]) == 1
@@ -42,7 +42,7 @@ def test_secrets_are_hidden_but_login_token_is_passed(tmp_path, fake_claude, mon
     for name in ("BYBIT_API_SECRET", "DASHBOARD_GITHUB_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.setenv(name, "geheim")
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "abonnement")
-    model, folder = fake_claude({"structured_output": {"trades": [], "summary": "ok"}})
+    model, folder = fake_claude({"structured_output": {"trades": [], "exits": [], "summary": "ok"}})
     assert decide(make(tmp_path), model) == "ok"
     env = (folder / "env").read_text()
     assert "geheim" not in env and "CLAUDE_CODE_OAUTH_TOKEN=abonnement" in env
