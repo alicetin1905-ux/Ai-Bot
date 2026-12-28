@@ -5,7 +5,6 @@ const SOURCES = [
   [`https://raw.githubusercontent.com/${REPO}/dashboard-data/status.json`, {}],
 ];
 const POLL_MS = 120000; // GitHub staat 60 anonieme verzoeken per uur toe
-const OFFLINE_SECONDS = 600;
 const $ = (id) => document.getElementById(id);
 const prices = {}; // munt -> {last, change}
 let status = null, loadProblem = "", socket = null, socketKey = "", hours = 744;
@@ -49,7 +48,7 @@ async function loadStatus() {
 
 function connectPrices() {
   const quote = status?.quote ?? "USDC";
-  const host = (status?.region ?? "eu") === "eu" ? "stream.bybit.eu" : "stream.bybit.com";
+  const host = status?.region === "global" ? "stream.bybit.com" : "stream.bybit.eu";
   const coins = status?.coins.map((c) => c.coin) ?? ["BTC", "ETH", "SOL", "XRP"];
   const key = [host, quote, ...coins].join();
   if (key === socketKey) return;
@@ -89,7 +88,7 @@ function renderState() {
     if (loadProblem) {
       dot = "warn"; text = `Status van ${time(status.updated)}`;
       notice = "GitHub is nu niet bereikbaar. De botgegevens kunnen verouderd zijn.";
-    } else if (age > OFFLINE_SECONDS) {
+    } else if (age > Math.max(600, 2.5 * (status.update_seconds ?? 120))) {
       dot = "bad"; text = `Offline sinds ${time(status.updated)}`;
       notice = "De bot meldt zich niet meer. Waarschijnlijk draait hij niet; dan werkt de stop-loss ook niet.";
     } else {
@@ -102,7 +101,8 @@ function renderState() {
   if ($("state").textContent !== text) $("state").textContent = text;
   $("notice").hidden = !notice;
   $("notice-text").textContent = notice;
-  $("mode").textContent = status ? { paper: "· paper (nepgeld)", demo: "· demo (nepgeld)", live: "· live (echt geld)" }[status.mode] : "";
+  $("mode").textContent = status ? { paper: "· paper (nepgeld)", demo: "· demo (nepgeld)", live: "· live (echt geld)" }[status.mode] + (status.region === "kraken" ? " · tijdelijk op GitHub, handelt op Kraken-koersen" : "") : "";
+  $("frequency").textContent = (status?.update_seconds ?? 120) > 600 ? "ongeveer elk kwartier" : "ongeveer elke 2 minuten";
 }
 
 function renderNumbers() {

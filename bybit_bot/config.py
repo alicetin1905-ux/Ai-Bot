@@ -6,7 +6,8 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 MODES = ("paper", "demo", "live")
-REGIONS = {"eu": "bybiteu", "global": "bybit"}
+# "kraken" levert alleen koersen voor paper trading waar Bybit niet bereikbaar is.
+REGIONS = {"eu": "bybiteu", "global": "bybit", "kraken": "kraken"}
 
 
 class ConfigError(ValueError):
@@ -64,6 +65,8 @@ def parse_config(data):
         raise ConfigError(f"mode moet een van {MODES} zijn")
     if config.region not in REGIONS:
         raise ConfigError(f"region moet een van {tuple(REGIONS)} zijn")
+    if config.region == "kraken" and config.mode != "paper":
+        raise ConfigError("region kraken kan alleen met mode paper")
     if not config.coins or len(set(config.coins)) != len(config.coins):
         raise ConfigError("coins mag niet leeg zijn of dubbele munten bevatten")
     for name in ("budget", "decision_interval_minutes", "stop_check_seconds"):

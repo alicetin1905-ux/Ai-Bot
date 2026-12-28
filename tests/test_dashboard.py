@@ -94,3 +94,26 @@ def test_publish_touches_only_the_data_branch(tmp_path, monkeypatch, patch_code,
     publisher.publish(trader)  # te snel: overslaan
     publisher.wait()
     assert len(calls) == count
+
+
+def test_kraken_is_paper_only():
+    assert parse_config({**RAW, "region": "kraken"}).region == "kraken"
+    with pytest.raises(ConfigError):
+        parse_config({**RAW, "region": "kraken", "mode": "live"})
+
+
+def test_tick_decides_only_when_due_and_survives_model_errors(tmp_path, monkeypatch):
+    from bybit_bot import __main__ as cli
+    trader, rounds = make(tmp_path), []
+
+    def ai_round(*_):
+        rounds.append(1)
+        trader.ledger.set_decision("ok")
+
+    monkeypatch.setattr(cli, "ai_round", ai_round)
+    assert cli.tick(trader, None) and cli.tick(trader, None)
+    assert len(rounds) == 1
+    trader.ledger.data["decision"]["time"] -= 3400
+    monkeypatch.setattr(cli, "ai_round", lambda *_: 1 / 0)
+    assert cli.tick(trader, None) is False
+    assert (tmp_path / "s.json").exists()

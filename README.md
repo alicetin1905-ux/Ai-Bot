@@ -81,6 +81,15 @@ In live-modus worden bedragen percentages van je startbudget en blijft de AI-uit
 `DASHBOARD_LIVE_BEDRAGEN=ja` zet. Munten, tijdstippen en aankoopprijzen blijven wel zichtbaar.
 Zonder token publiceert de bot niets. Je API-keys worden nooit gepubliceerd.
 
+## Tijdelijk op GitHub draaien (paper)
+
+De workflow `.github/workflows/paper-bot.yml` draait ongeveer elk kwartier met nepgeld. Hij controleert dan de
+stop-loss en laat het AI-model ongeveer elk uur beslissen. Koersen komen van Kraken, omdat Bybit de regio van
+GitHub-servers blokkeert. Nodig: het secret `OPENAI_API_KEY` (Settings > Secrets and variables > Actions).
+
+De workflow stopt vanzelf op de datum bij `STOP_NA`. Zet hem uit (Actions > Paper-bot > Disable workflow) voordat
+je de bot met dashboard op je eigen computer start, anders overschrijven ze elkaars status.
+
 ## Verschil met HKUDS/AI-Trader
 
 De crypto-agent van [AI-Trader](https://github.com/HKUDS/AI-Trader) simuleert op historische bestanden;

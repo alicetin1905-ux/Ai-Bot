@@ -1,4 +1,4 @@
-"""Gebruik: python -m bybit_bot {check,once,run,status}"""
+"""Gebruik: python -m bybit_bot {check,once,tick,run,status}"""
 
 import argparse
 import logging
@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 
 from .config import ConfigError, load_config
-from .dashboard import make_publisher
+from .dashboard import TICK_SECONDS, make_publisher
 from .exchange import BybitSpot
 from .ledger import Ledger
 from .trader import Trader
@@ -71,6 +71,26 @@ def ai_round(trader, model):
     log.info("AI: %s", text)
 
 
+def tick(trader, model, publisher=None):
+    """Eén korte ronde voor een planner zoals GitHub Actions: stops altijd, AI alleen als het tijd is."""
+    trader.check_stops()
+    last = trader.ledger.data["decision"]
+    ok = True
+    # 5 minuten speling, anders schuift de beslissing steeds een ronde op.
+    if not last or time.time() - last["time"] >= trader.config.decision_interval_minutes * 60 - 300:
+        try:
+            ai_round(trader, model)
+        except Exception:  # status moet ook na een modelfout gepubliceerd worden
+            log.exception("Beslisronde mislukt")
+            ok = False
+    if publisher:
+        publisher.publish(trader, force=True, update_seconds=TICK_SECONDS)
+        publisher.wait()
+    trader.ledger.save()
+    show_status(trader)
+    return ok
+
+
 def run(trader, model, publisher=None):
     next_decision = 0.0
     while True:
@@ -89,7 +109,7 @@ def run(trader, model, publisher=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="bybit_bot")
-    parser.add_argument("command", choices=("check", "once", "run", "status"))
+    parser.add_argument("command", choices=("check", "once", "tick", "run", "status"))
     parser.add_argument("--config", default="config.json")
     parser.add_argument("--state-dir", default="state")
     args = parser.parse_args(argv)
@@ -100,7 +120,7 @@ def main(argv=None):
     try:
         config = load_config(args.config)
         trader = make_trader(config, args.state_dir)
-        model = make_model(config) if args.command in ("once", "run") else None
+        model = make_model(config) if args.command in ("once", "tick", "run") else None
         publisher = make_publisher(config)
         trader.exchange.connect()
         if args.command == "status":
@@ -119,6 +139,8 @@ def main(argv=None):
         with FileLock(lock_path, timeout=0):
             # Opnieuw lezen: een vorige instantie kan het bestand intussen gewijzigd hebben.
             trader.ledger = Ledger(trader.ledger.path, config.budget)
+            if args.command == "tick":
+                return 0 if tick(trader, model, publisher) else 1
             if args.command == "once":
                 trader.check_stops()
                 ai_round(trader, model)
