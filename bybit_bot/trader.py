@@ -197,7 +197,7 @@ class Trader:
                     cost / self.config.leverage, self.config.quote)
 
     def check_stops(self):
-        """Sluit posities die de stop-loss raken. Werkt ook zonder AI-model."""
+        """Sluit posities die de stop-loss of take-profit raken. Werkt ook zonder AI-model."""
         if not self.resolve_pending():
             return
         if self.config.leverage > 1:
@@ -211,8 +211,10 @@ class Trader:
                 if liquidation and (liquidation - price) * direction >= 0:
                     self._liquidate(symbol)
                     continue
-                stop = self.ledger.entry_price(symbol) * (1 - direction * self.risk.stop_loss_pct / 100)
-                if (stop - price) * direction >= 0 and self.exchange.round_amount(symbol, abs(held), price):
-                    self._close(symbol, 100, "stop-loss")
+                gain = (price / self.ledger.entry_price(symbol) - 1) * direction * 100
+                reason = ("stop-loss" if gain <= -self.risk.stop_loss_pct
+                          else "take-profit" if gain >= self.risk.take_profit_pct else None)
+                if reason and self.exchange.round_amount(symbol, abs(held), price):
+                    self._close(symbol, 100, reason)
             except Exception as error:  # één munt mag de andere stops niet blokkeren
-                log.error("Stop-loss voor %s mislukt: %s", symbol, error)
+                log.error("Controle stop-loss/take-profit voor %s mislukt: %s", symbol, error)

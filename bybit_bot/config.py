@@ -22,6 +22,7 @@ class Risk:
     max_position_pct: float
     max_total_exposure_pct: float
     stop_loss_pct: float
+    take_profit_pct: float
     max_daily_loss_pct: float
     max_drawdown_pct: float
     max_trades_per_cycle: int

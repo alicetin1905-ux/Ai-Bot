@@ -45,6 +45,7 @@ def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, now=None)
         "buying_blocked": blocked,
         "pending_order": bool(data["pending"]),
         "stop_loss_pct": config.risk.stop_loss_pct,
+        "take_profit_pct": config.risk.take_profit_pct,
         "coins": [
             {"coin": s.split("/")[0], "bid": bids[s], "amount": ledger.amount(s) * scale,
              "entry_price": ledger.entry_price(s), "liquidation_price": trader.liquidation_price(s)}
@@ -54,7 +55,7 @@ def build_status(trader, show_amounts, update_seconds=PUBLISH_SECONDS, now=None)
         "trades": [
             {"time": t["time"], "coin": t["symbol"].split("/")[0], "side": t["side"],
              "price": t["quote"] / t["amount"], "value": t["quote"] * scale,
-             "reason": t["reason"] if show_amounts or t["reason"] in ("stop-loss", "liquidatie") else ""}
+             "reason": t["reason"] if show_amounts or t["reason"] in ("stop-loss", "take-profit", "liquidatie") else ""}
             for t in data["trades"][-50:]
         ],
         "decision": decision and {**decision, "text": decision["text"] if show_amounts else ""},

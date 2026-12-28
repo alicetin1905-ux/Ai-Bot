@@ -103,7 +103,7 @@ def test_partial_cover_keeps_entry_price(trader):
 def test_short_stop_loss_triggers_on_a_rise_only(trader):
     for amount in (199, 199, 99):
         trader.short(BTC, amount)
-    trader.exchange.price[BTC] = 80
+    trader.exchange.price[BTC] = 90
     trader.check_stops()
     trader.exchange.price[BTC] = 107
     trader.check_stops()
@@ -182,3 +182,17 @@ def test_claude_can_short(trader):
         {"action": "cover", "symbol": ETH, "value": 100, "reason": "x"}]}
     text = carry_out(trader, decision)
     assert trader.ledger.amount(BTC) == -1 and "Sluiten short ETH/USDT geweigerd" in text
+
+
+@pytest.mark.parametrize("action,close,hold,hit", [("buy", "sell", 115, 116.2), ("short", "cover", 85, 83.8)])
+def test_take_profit_closes_at_sixteen_percent(trader, action, close, hold, hit):
+    getattr(trader, action)(BTC, 199)
+    trader.trades_left = 0
+    trader.exchange.price[BTC] = hold
+    trader.check_stops()
+    assert trader.ledger.amount(BTC) != 0
+    trader.exchange.price[BTC] = hit
+    trader.check_stops()
+    trade = trader.ledger.data["trades"][-1]
+    assert (trade["side"], trade["reason"]) == (close, "take-profit")
+    assert trader.ledger.cash == pytest.approx(2032, abs=0.5)

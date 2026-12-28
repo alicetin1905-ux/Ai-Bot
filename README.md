@@ -75,6 +75,7 @@ De limieten staan onder `risk` in `config.json` en worden in code afgedwongen. H
 | `max_position_pct` | 25 | maximaal in één munt; met 8% stop-loss is dat ongeveer 2% verlies van de portefeuille |
 | `max_total_exposure_pct` | 60 | maximaal in alle munten samen |
 | `stop_loss_pct` | 8 | sluit bij dit verlies ten opzichte van de gemiddelde instapprijs |
+| `take_profit_pct` | 16 | sluit bij deze winst ten opzichte van de gemiddelde instapprijs |
 | `max_daily_loss_pct` | 5 | geen aankopen meer tot de volgende dag (UTC) |
 | `max_drawdown_pct` | 20 | geen aankopen meer onder dit totale verlies |
 | `max_trades_per_cycle` | 4 | maximaal aantal AI-transacties per ronde |
@@ -83,7 +84,7 @@ De limieten staan onder `risk` in `config.json` en worden in code afgedwongen. H
 
 ## Goed om te weten
 
-- **De stop-loss werkt alleen zolang de bot draait.** Hij staat niet als order bij Bybit. Stop je de bot,
+- **Stop-loss en take-profit werken alleen zolang de bot draait.** Ze staan niet als order bij Bybit. Stop je de bot,
   dan blijven posities open en onbewaakt. Bij snelle dalingen kan de verkoopprijs lager liggen.
 - De boekhouding staat in `state/`. Verwijder die niet zolang er posities open zijn: dan vergeet de bot ze.
   Een ander `budget` geldt pas bij een nieuwe boekhouding.

@@ -94,7 +94,7 @@ function renderState() {
       notice = "GitHub is nu niet bereikbaar. De botgegevens kunnen verouderd zijn.";
     } else if (age > Math.max(600, 2.5 * (status.update_seconds ?? 120))) {
       dot = "bad"; text = `Offline sinds ${time(status.updated)}`;
-      notice = "De bot meldt zich niet meer. Waarschijnlijk draait hij niet; dan werkt de stop-loss ook niet.";
+      notice = "De bot meldt zich niet meer. Waarschijnlijk draait hij niet; dan werken stop-loss en take-profit ook niet.";
     } else {
       dot = "good"; text = `Actief, bijgewerkt ${time(status.updated)}`;
       if (status.pending_order) notice = "Er staat een order open die Bybit nog niet heeft bevestigd.";
@@ -139,6 +139,7 @@ function renderNumbers() {
         if (leverage > 1) add("Marge", money(Math.abs(value) / leverage));
         add(leverage > 1 ? "Instap" : "Aankoop", price(c.entry_price));
         add("Stop-loss", price(c.entry_price * (1 - direction * status.stop_loss_pct / 100)));
+        add("Take-profit", price(c.entry_price * (1 + direction * status.take_profit_pct / 100)));
         if (c.liquidation_price) add("Liquidatie", price(c.liquidation_price));
         add("Resultaat", percent(result), result);
       } else add("Positie", "geen");
