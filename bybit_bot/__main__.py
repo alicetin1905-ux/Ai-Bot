@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from filelock import FileLock, Timeout
 
 from .config import ConfigError, load_config
+from .dashboard import make_publisher
 from .exchange import BybitSpot
 from .ledger import Ledger
 from .trader import Trader
@@ -65,17 +66,22 @@ def ai_round(trader, model):
     if not trader.resolve_pending():
         log.warning("Beslisronde overgeslagen: er staat nog een onbevestigde order open")
         return
-    log.info("AI: %s", decide(trader, model))
+    text = decide(trader, model)
+    trader.ledger.set_decision(text)
+    log.info("AI: %s", text)
 
 
-def run(trader, model):
+def run(trader, model, publisher=None):
     next_decision = 0.0
     while True:
         try:
             trader.check_stops()
-            if time.monotonic() >= next_decision:
+            decision_due = time.monotonic() >= next_decision
+            if decision_due:
                 next_decision = time.monotonic() + trader.config.decision_interval_minutes * 60
                 ai_round(trader, model)
+            if publisher:
+                publisher.publish(trader, force=decision_due)
         except Exception:  # netwerk- of modelfout mag de stop-loss-bewaking niet beëindigen
             log.exception("Ronde mislukt; de bot gaat door")
         time.sleep(trader.config.stop_check_seconds)
@@ -95,6 +101,7 @@ def main(argv=None):
         config = load_config(args.config)
         trader = make_trader(config, args.state_dir)
         model = make_model(config) if args.command in ("once", "run") else None
+        publisher = make_publisher(config)
         trader.exchange.connect()
         if args.command == "status":
             show_status(trader)
@@ -115,10 +122,13 @@ def main(argv=None):
             if args.command == "once":
                 trader.check_stops()
                 ai_round(trader, model)
+                if publisher:
+                    publisher.publish(trader, force=True)
+                    publisher.wait()
                 show_status(trader)
             else:
                 log.info("Bot gestart in modus %s voor %s", config.mode, ", ".join(config.symbols))
-                run(trader, model)
+                run(trader, model, publisher)
         return 0
     except KeyboardInterrupt:
         print("Gestopt. Let op: open posities blijven staan en de stop-loss werkt nu niet.")

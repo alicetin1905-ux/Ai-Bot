@@ -9,6 +9,9 @@ import os
 import time
 from pathlib import Path
 
+HISTORY_SECONDS = 1800
+HISTORY_POINTS = 1488  # 31 dagen
+
 
 class Ledger:
     def __init__(self, path, budget):
@@ -25,6 +28,8 @@ class Ledger:
                 "day_start_equity": budget,
                 "trades": [],
             }
+        self.data.setdefault("history", [])  # [tijd, waarde], voor het dashboard
+        self.data.setdefault("decision", None)
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,6 +62,17 @@ class Ledger:
         if self.data["day"] != day:
             self.data.update(day=day, day_start_equity=equity)
             self.save()
+
+    def record_equity(self, now, equity):
+        history = self.data["history"]
+        if not history or now - history[-1][0] >= HISTORY_SECONDS:
+            history.append([now, equity])
+            del history[:-HISTORY_POINTS]
+            self.save()
+
+    def set_decision(self, text):
+        self.data["decision"] = {"time": int(time.time()), "text": text}
+        self.save()
 
     def set_pending(self, pending):
         self.data["pending"] = pending

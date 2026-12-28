@@ -65,6 +65,22 @@ Deze staan onder `risk` in `config.json` en worden in code afgedwongen. Het AI-m
 - Handel niet zelf in munten die de bot heeft gekocht; dan klopt zijn boekhouding niet meer.
 - Elke beslisronde kost AI-tokens. Pas zo nodig `decision_interval_minutes` aan.
 
+## Dashboard
+
+Adres: <https://alicetin1905-ux.github.io/Ai-Bot/>. Koersen komen in je browser rechtstreeks van Bybit; de bot
+publiceert zijn status ongeveer elke 2 minuten naar de branch `dashboard-data`.
+
+1. **Pages aanzetten (eenmalig):** repository > Settings > Pages > *Deploy from a branch* >
+   branch `claude/charming-volta-ewhqff`, map `/docs` > Save.
+2. **Token maken:** GitHub > Settings > Developer settings > Fine-grained tokens. Kies alleen deze repository en
+   alleen *Contents: Read and write*. Zet het token in `.env` bij `DASHBOARD_GITHUB_TOKEN`.
+3. Start de bot opnieuw.
+
+**Het dashboard is openbaar.** In paper en demo zijn bedragen, transacties en AI-uitleg voor iedereen zichtbaar.
+In live-modus worden bedragen percentages van je startbudget en blijft de AI-uitleg weg, tenzij je
+`DASHBOARD_LIVE_BEDRAGEN=ja` zet. Munten, tijdstippen en aankoopprijzen blijven wel zichtbaar.
+Zonder token publiceert de bot niets. Je API-keys worden nooit gepubliceerd.
+
 ## Verschil met HKUDS/AI-Trader
 
 De crypto-agent van [AI-Trader](https://github.com/HKUDS/AI-Trader) simuleert op historische bestanden;

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com wss://stream.bybit.eu wss://stream.bybit.com; img-src data:">
+<title>AI-bot dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 12l4-5 3 3 6-8' fill='none' stroke='%23257de0' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--page:#f5f5f4;--surface:#fff;--text:#191919;--muted:#666;--line:#e4e4e2;--series:#257de0;--up:#006c10;--down:#b82a2b;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101010;--surface:#191919;--text:#efefef;--muted:#9c9c9c;--line:#303030;--series:#338ced;--up:#3fc654;--down:#f07b7b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:24px 16px 48px;display:grid;gap:16px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.notice{border-left:4px solid var(--warn)}.notice p{margin:0}
+.hero{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:flex-end}
+.label{color:var(--muted);font-size:13px}.big{font-size:36px;font-weight:600;line-height:1.2}.mid{font-size:20px;font-weight:600}
+.num{font-variant-numeric:tabular-nums}.up{color:var(--up)}.down{color:var(--down)}
+.coins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media(max-width:820px){.coins{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:400px){.coins{gap:8px}.coins .card{padding:12px}.coins .mid{font-size:17px}}
+.coins dl{display:grid;grid-template-columns:auto auto;gap:2px 8px;margin:12px 0 0;font-size:13px}
+.coins dt{color:var(--muted)}.coins dd{margin:0;text-align:right}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ranges button{font:inherit;font-size:13px;background:none;border:1px solid var(--line);border-radius:6px;color:var(--muted);padding:4px 10px;cursor:pointer}
+.ranges button[aria-pressed=true]{color:var(--text);border-color:var(--text)}
+#chart{position:relative;margin-top:12px}svg{display:block;width:100%;height:240px;outline-offset:4px}
+svg text{fill:var(--muted);font-size:12px}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13px;white-space:nowrap}
+.scroll{overflow-x:auto;margin-top:8px}table{border-collapse:collapse;width:100%;font-size:14px}
+th{color:var(--muted);font-weight:500;font-size:13px}th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td.wrap{white-space:normal;min-width:220px}.r{text-align:right}
+#decision{white-space:pre-wrap;margin:8px 0 0;overflow-wrap:anywhere}.empty{color:var(--muted);margin:8px 0 0}
+footer{color:var(--muted);font-size:13px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>AI-bot dashboard <span id="mode" class="label"></span></h1>
+    <div class="status" role="status"><span id="dot" class="dot"></span><span id="state">Botstatus laden…</span></div></header>
+  <section id="notice" class="card notice" hidden><p id="notice-text"></p></section>
+  <section class="card hero">
+    <div><div class="label">Portefeuillewaarde</div><div id="equity" class="big num">–</div></div>
+    <div><div class="label">Totaal resultaat</div><div id="total" class="mid num">–</div></div>
+    <div><div class="label">Vandaag (UTC)</div><div id="today" class="mid num">–</div></div>
+    <div><div class="label">Cash</div><div id="cash" class="mid num">–</div></div>
+  </section>
+  <section id="coins" class="coins" aria-label="Munten"></section>
+  <section class="card">
+    <div class="row"><h2>Verloop portefeuillewaarde</h2>
+      <div class="ranges"><button data-hours="24">24 uur</button> <button data-hours="168">7 dagen</button> <button data-hours="744" aria-pressed="true">31 dagen</button></div></div>
+    <div id="chart"></div>
+  </section>
+  <section class="card"><div class="row"><h2>Laatste AI-beslissing</h2><span id="decision-time" class="label"></span></div><p id="decision" class="empty">Nog geen beslissing.</p></section>
+  <section class="card"><h2>Laatste transacties</h2><div id="trades"></div></section>
+  <footer>Koersen komen live van Bybit. De botstatus wordt ongeveer elke 2 minuten bijgewerkt. Geen financieel advies.</footer>
+</main>
+<script src="dashboard.js"></script>
+</body>
+</html>
