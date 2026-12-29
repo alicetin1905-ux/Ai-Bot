@@ -7,7 +7,7 @@ const SOURCES = [
 const POLL_MS = 120000; // GitHub staat 60 anonieme verzoeken per uur toe
 const $ = (id) => document.getElementById(id);
 const prices = {}; // munt -> {last, change}
-let status = null, loadProblem = "", socket = null, socketKey = "", hours = 744;
+let status = null, loadProblem = "", socket = null, socketKey = "", hours = 744, lastLoad = 0;
 
 const number = (v, digits = 2) => v.toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const price = (v) => number(v, v >= 100 ? 2 : 4);
@@ -28,6 +28,7 @@ function setChange(node, value, text) {
 }
 
 async function loadStatus() {
+  lastLoad = Date.now();
   let missing = false;
   for (const [url, headers] of SOURCES) {
     try {
@@ -261,4 +262,11 @@ render();
 connectPrices();
 loadStatus();
 setInterval(loadStatus, POLL_MS);
+// Een app op de achtergrond staat stil: ververs zodra hij weer in beeld komt.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (Date.now() - lastLoad > 30000) loadStatus();
+  if (socket.readyState > WebSocket.OPEN) { socketKey = ""; connectPrices(); }
+});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 setInterval(() => { renderState(); renderNumbers(); }, 1000);

@@ -103,6 +103,9 @@ vast dat de bot tussen de beslisrondes uitvoert:
 Adres: <https://alicetin1905-ux.github.io/Ai-Bot/>. Koersen komen in je browser rechtstreeks van Bybit; de bot
 publiceert zijn status ongeveer elke 2 minuten naar de branch `dashboard-data`.
 
+**Als app installeren:** iPhone/iPad: open het adres in Safari > Deel > *Zet op beginscherm*. Mac: Safari > Archief >
+*Voeg toe aan Dock*. Chrome of Edge: installatie-icoon in de adresbalk.
+
 1. **Pages aanzetten (eenmalig):** repository > Settings > Pages > *Deploy from a branch* >
    branch `claude/charming-volta-ewhqff`, map `/docs` > Save.
 2. **Token maken:** GitHub > Settings > Developer settings > Fine-grained tokens. Kies alleen deze repository en

@@ -2,16 +2,23 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com wss://stream.bybit.eu wss://stream.bybit.com; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com wss://stream.bybit.eu wss://stream.bybit.com; img-src 'self'; manifest-src 'self'; worker-src 'self'">
 <title>AI-bot dashboard</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 12l4-5 3 3 6-8' fill='none' stroke='%23257de0' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI-bot">
+<meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
 <style>
 :root{color-scheme:light;--page:#f5f5f4;--surface:#fff;--text:#191919;--muted:#666;--line:#e4e4e2;--series:#257de0;--up:#006c10;--down:#b82a2b;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101010;--surface:#191919;--text:#efefef;--muted:#9c9c9c;--line:#303030;--series:#338ced;--up:#3fc654;--down:#f07b7b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--text);font:15px/1.5 system-ui,sans-serif}
-main{max-width:1080px;margin:auto;padding:24px 16px 48px;display:grid;gap:16px}
+main{max-width:1080px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));display:grid;gap:16px}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 h1{font-size:20px;margin:0}h2{font-size:15px;margin:0}
 .status{display:flex;align-items:center;gap:8px;color:var(--muted)}
