@@ -1,6 +1,0 @@
-ccxt==4.5.99
-langchain==1.0.2
-langchain-openai==1.0.1
-python-dotenv>=1.0
-requests>=2.31
-filelock>=3.12
